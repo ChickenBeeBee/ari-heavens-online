@@ -6935,8 +6935,8 @@ function ahTelemetryAuditAggregate(runs){
      const px=Number(pc[key]),ry=Number(rc[key]);c.samples++;c.predSum+=px;c.realSum+=ry;c.predSq+=px*px;c.realSq+=ry*ry;c.cross+=px*ry;
     }
    }
-   }
    out.future.samples++;out.future.sum+=fv;if(fv>0)out.future.positive++;else if(fv<0)out.future.negative++;
+   }
    if(Number.isFinite(Number(rank))){out.ranks.selectedSamples++;out.ranks.rankSum+=Number(rank);}
    out.ranks.marginSum+=Number(s.candidateComparison?.selectedVsBestMargin||0);
    const pi=Number(s.purpose?.immediate||0),pr=Number(s.purpose?.reachable||0);
