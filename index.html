@@ -6948,7 +6948,6 @@ function ahTelemetryAuditAggregate(runs){
     ca.futureSum+=fv;ca.purposeSum+=pi;ca.reachablePurposeSum+=pr;
    }
   }
- }
  const avg=(sum,n)=>n?Number((sum/n).toFixed(4)):null;
  for(const v of Object.values(out.actions)){
   v.avgScore=avg(v.scoreSum,v.samples);v.avgSelectedRank=avg(v.rankSum,v.rankSamples);
