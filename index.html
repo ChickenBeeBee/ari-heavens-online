@@ -6857,7 +6857,7 @@ function ahTelemetryAuditAggregate(runs){
   purpose:{immediateSamples:0,immediateSum:0,reachableSamples:0,reachableSum:0},
   actionEvaluation:{samples:0,immediatePurposeSum:0,reconfigurationSum:0,futureOpportunitySum:0,optionValueSum:0,dangerAvoidedSum:0,opponentThreatReductionSum:0,opponentThreatBeforeSum:0,opponentThreatAfterSum:0,opponentThreatSamples:0,strategicVectorDeltaSum:0,opponentPlanDisruptionSum:0,planProgressSum:0,planSwitchGainSum:0,planSwitchCostSum:0,planChurnSum:0,finalStrategicEstimateSum:0,forecastValueSum:0,planChanged:0,truncated:0},
   search:{samples:0,truncated:0,skepticBetter:0,stopReasons:{},converged:0,convergenceScoreSum:0,convergenceSamples:0,stableDepthSum:0,stableDepthSamples:0},
-  outcomeValidation:{samples:0,horizons:{1:{samples:0,utilitySum:0,winProbSum:0,scoreGapSum:0,futureOpportunitySum:0,purposeSum:0,predictionSum:0,predSq:0,realSq:0,cross:0,component:{}},2:{samples:0,utilitySum:0,winProbSum:0,scoreGapSum:0,futureOpportunitySum:0,purposeSum:0,predictionSum:0,predSq:0,realSq:0,cross:0,component:{}},3:{samples:0,utilitySum:0,winProbSum:0,scoreGapSum:0,futureOpportunitySum:0,purposeSum:0,predictionSum:0,predSq:0,realSq:0,cross:0}}},
+  outcomeValidation:{samples:0,horizons:{1:{samples:0,utilitySum:0,winProbSum:0,scoreGapSum:0,futureOpportunitySum:0,purposeSum:0,predictionSum:0,predSq:0,realSq:0,cross:0,component:{}},2:{samples:0,utilitySum:0,winProbSum:0,scoreGapSum:0,futureOpportunitySum:0,purposeSum:0,predictionSum:0,predSq:0,realSq:0,cross:0,component:{}},3:{samples:0,utilitySum:0,winProbSum:0,scoreGapSum:0,futureOpportunitySum:0,purposeSum:0,predictionSum:0,predSq:0,realSq:0,cross:0,component:{}}}},
 
   findings:[]
  };
@@ -6916,6 +6916,7 @@ function ahTelemetryAuditAggregate(runs){
     hv.purposeSum+=Number(o.realizedPurposeDelta||0);
     if(o.predictedFinalStrategicEstimate!=null){const x=Number(o.predictedFinalStrategicEstimate),y=Number(o.realizedUtilityDelta||0);hv.predictionSum+=x;hv.predSq+=x*x;hv.realSq+=y*y;hv.cross+=x*y;}
     const pc=o.predictedComponents||{},rc=o.realizedComponents||{};
+    hv.component ||= {};
     for(const key of ['immediatePurpose','reconfiguration','futureOpportunity','optionValue','dangerAvoided','strategicVectorDelta','opponentPlanDisruption','planProgress','planSwitchGain','planSwitchCost']){
      if(pc[key]==null||rc[key]==null)continue;
      const c=hv.component[key]||(hv.component[key]={samples:0,predSum:0,realSum:0,predSq:0,realSq:0,cross:0});
