@@ -6936,7 +6936,6 @@ function ahTelemetryAuditAggregate(runs){
     }
    }
    out.future.samples++;out.future.sum+=fv;if(fv>0)out.future.positive++;else if(fv<0)out.future.negative++;
-   }
    if(Number.isFinite(Number(rank))){out.ranks.selectedSamples++;out.ranks.rankSum+=Number(rank);}
    out.ranks.marginSum+=Number(s.candidateComparison?.selectedVsBestMargin||0);
    const pi=Number(s.purpose?.immediate||0),pr=Number(s.purpose?.reachable||0);
@@ -6961,6 +6960,7 @@ function ahTelemetryAuditAggregate(runs){
     ca.marginSum+=Number(s.candidateComparison?.selectedVsBestMargin||0);
     ca.futureSum+=fv;ca.purposeSum+=pi;ca.reachablePurposeSum+=pr;
    }
+  }
   }
  const avg=(sum,n)=>n?Number((sum/n).toFixed(4)):null;
  for(const v of Object.values(out.actions)){
