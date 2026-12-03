@@ -6861,7 +6861,8 @@ function ahTelemetryAuditAggregate(runs){
 
   findings:[]
  };
- const ensure=(obj,key,base)=>obj[key]||(obj[key]={...base});
+ const ensure=(obj,key,base)=>{if(!Object.prototype.hasOwnProperty.call(obj,key)||!obj[key]||typeof obj[key]!=='object')obj[key]={...base};return obj[key];};
+ const makeActionEvaluationSums=()=>({immediatePurpose:0,reconfiguration:0,futureOpportunity:0,optionValue:0,dangerAvoided:0,opponentThreatReduction:0,opponentThreatBefore:0,opponentThreatAfter:0,opponentThreatSamples:0,strategicVectorDelta:0,opponentPlanDisruption:0,planProgress:0,planSwitchGain:0,planSwitchCost:0,planChurn:0,finalStrategicEstimate:0,forecastValue:0});
  for(const run of runs){
   const audit=run?.strategyCurvePredictionAudit||{};
   out.prediction.pairs+=Number(audit.pairs||0);
@@ -6874,7 +6875,7 @@ function ahTelemetryAuditAggregate(runs){
    out.steps++;
    const type=s.chosen||'unknown';
    const a=ensure(out.actions,type,{samples:0,scoreSum:0,rankSamples:0,rankSum:0,marginSum:0,purposeSum:0,reachablePurposeSum:0,futureSum:0,positiveFuture:0,negativeFuture:0,evaluationSamples:0,actionEvaluationSums:{immediatePurpose:0,reconfiguration:0,futureOpportunity:0,optionValue:0,dangerAvoided:0,opponentThreatReduction:0,strategicVectorDelta:0,opponentPlanDisruption:0,planProgress:0,planSwitchGain:0,planSwitchCost:0,planChurn:0,finalStrategicEstimate:0,forecastValue:0},evaluationPlanChanged:0,evaluationTruncated:0});
-   a.actionEvaluationSums ||= {immediatePurpose:0,reconfiguration:0,futureOpportunity:0,optionValue:0,dangerAvoided:0,opponentThreatReduction:0,opponentThreatBefore:0,opponentThreatAfter:0,opponentThreatSamples:0,strategicVectorDelta:0,opponentPlanDisruption:0,planProgress:0,planSwitchGain:0,planSwitchCost:0,planChurn:0,finalStrategicEstimate:0,forecastValue:0};
+   if(!a.actionEvaluationSums||typeof a.actionEvaluationSums!=='object')a.actionEvaluationSums=makeActionEvaluationSums();
    a.samples++;
    const score=Number(s.candidateComparison?.selectedScore||0);a.scoreSum+=score;
    const rank=s.candidateComparison?.selectedRank;
@@ -6886,7 +6887,7 @@ function ahTelemetryAuditAggregate(runs){
    a.futureSum+=fv;if(fv>0)a.positiveFuture++;else if(fv<0)a.negativeFuture++;
    const ae=s.actionEvaluation||null;
    if(ae){
-    const aes=a.actionEvaluationSums ||= {immediatePurpose:0,reconfiguration:0,futureOpportunity:0,optionValue:0,dangerAvoided:0,opponentThreatReduction:0,opponentThreatBefore:0,opponentThreatAfter:0,opponentThreatSamples:0,strategicVectorDelta:0,opponentPlanDisruption:0,planProgress:0,planSwitchGain:0,planSwitchCost:0,planChurn:0,finalStrategicEstimate:0,forecastValue:0};
+    const aes=a.actionEvaluationSums;
     const av=out.actionEvaluation;av.samples++;
     av.immediatePurposeSum+=Number(ae.immediatePurpose||0);av.reconfigurationSum+=Number(ae.reconfiguration||0);
     av.futureOpportunitySum+=Number(ae.futureOpportunity||0);av.optionValueSum+=Number(ae.optionValue||0);
