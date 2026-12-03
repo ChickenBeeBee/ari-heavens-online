@@ -6905,6 +6905,7 @@ function ahTelemetryAuditAggregate(runs){
     aes.forecastValue+=Number(ae.forecastValue||0);
     if(ae.planChanged)a.evaluationPlanChanged++;
     if(ae.rolloutTruncated)a.evaluationTruncated++;
+   }
    const ov=s.outcomeValidation?.horizons||{};
    for(const hk of ['1','2','3']){
     const o=ov[hk];if(!o)continue;const hv=out.outcomeValidation.horizons[Number(hk)];
