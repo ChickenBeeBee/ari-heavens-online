@@ -3583,10 +3583,15 @@ function ahTelemetryStrategicPlanTransition(before,after,actor){
   oldPlanQuality,newPlanQuality,switchGain
  };
 }
+const ahTelemetryOpponentThreatCache=typeof WeakMap!=='undefined'?new WeakMap():null;
 function ahTelemetryOpponentThreatProfile(state,actor,options={}){
- const s=state||{},p=actor||s.currentPlayer||'B',q=opp(p);
+ const s=state||{},p=actor||s.currentPlayer||'B',q=opp(p),cacheKey=String(options.limit||7);
+ if(ahTelemetryOpponentThreatCache&&s&&typeof s==='object'){
+  const cached=ahTelemetryOpponentThreatCache.get(s),hit=cached?.[p]?.[cacheKey];
+  if(hit)return hit;
+ }
  const base=Number(ahTelemetryShadowUtility(s,q)||0);
- const limit=Math.max(3,Math.min(10,Number(options.limit||7)));
+ const limit=Math.max(2,Math.min(10,Number(options.limit||7)));
  let legal=(ahTelemetryShadowLegalActions(s,q)||[]).filter(a=>a?.type!=='endTurn');
  if(!legal.length)legal=ahTelemetryShadowLegalActions(s,q)||[];
  const rows=[];
@@ -3598,7 +3603,7 @@ function ahTelemetryOpponentThreatProfile(state,actor,options={}){
   rows.push({action:ahTelemetryClone(action),rawDelta:Number(raw.toFixed(4)),threat});
  }
  rows.sort((a,b)=>Number(b.threat||0)-Number(a.threat||0));
- return {
+ const result={
   schema:'opponent-threat-profile-v0.1',actor:q,
   baseUtility:Number(base.toFixed(4)),
   bestThreat:Number(Math.max(0,Number(rows[0]?.threat||0)).toFixed(4)),
@@ -3606,6 +3611,12 @@ function ahTelemetryOpponentThreatProfile(state,actor,options={}){
   bestAction:rows[0]?.action?ahTelemetryClone(rows[0].action):null,
   samples:rows.length,top:rows.slice(0,3)
  };
+ if(ahTelemetryOpponentThreatCache&&s&&typeof s==='object'){
+  let cached=ahTelemetryOpponentThreatCache.get(s);
+  if(!cached){cached={};ahTelemetryOpponentThreatCache.set(s,cached);}
+  cached[p] ||= {};cached[p][cacheKey]=result;
+ }
+ return result;
 }
 function ahTelemetryActionEvaluationBreakdown(before,after,action,actor,rollout=null){
  const p=actor||(before?.currentPlayer||'B'),a=action||{};
@@ -6792,7 +6803,7 @@ function ahTelemetryAuditCompactStep(row){
  };
 }
 
-function ahTelemetryAuditOutcomeValidationSnapshot(before,after,actor,predicted=null,horizon=0){
+function ahTelemetryAuditOutcomeValidationSnapshot(before,after,actor,predicted=null,horizon=0,options={}){
  const p=actor||before?.currentPlayer||'B',q=p==='A'?'B':'A',b=before||{},a=after||{};
  const utilityBefore=Number(ahTelemetryShadowUtility(b,p)||0),utilityAfter=Number(ahTelemetryShadowUtility(a,p)||0);
  const winBefore=Number(ahTelemetryWinProbability(b,p)||0),winAfter=Number(ahTelemetryWinProbability(a,p)||0);
@@ -6803,8 +6814,9 @@ function ahTelemetryAuditOutcomeValidationSnapshot(before,after,actor,predicted=
  const option=ahTelemetryOptionPreservation(b,a,p)||{};
  const vector=ahTelemetryStrategicVectorProgress(b,a,p)||{};
  const plan=ahTelemetryStrategicPlanTransition(b,a,p)||{};
- const threatBefore=ahTelemetryOpponentThreatProfile(b,p,{limit:4});
- const threatAfter=ahTelemetryOpponentThreatProfile(a,p,{limit:4});
+ const threatLimit=Math.max(2,Math.min(4,Number(options?.threatLimit||4)));
+ const threatBefore=ahTelemetryOpponentThreatProfile(b,p,{limit:threatLimit});
+ const threatAfter=ahTelemetryOpponentThreatProfile(a,p,{limit:threatLimit});
  const threatReduction=Number(Math.max(-1,Math.min(1,
    Number(threatBefore?.bestThreat||0)-Number(threatAfter?.bestThreat||0)
  )).toFixed(4));
@@ -7120,7 +7132,7 @@ function ahTelemetrySelfPlayAudit(seed='audit',options={}){
     const elapsed=Math.max(0,Number(state.turn||0)-Number(item.startTurn||0));
     for(const h of [1,2,3])if(!item.resolved[h]&&elapsed>=h){
      item.row.chosenAudit.outcomeValidation=item.row.chosenAudit.outcomeValidation||{schema:'outcome-validation-v0.1',actor:item.actor,horizons:{}};
-     item.row.chosenAudit.outcomeValidation.horizons[h]=ahTelemetryAuditOutcomeValidationSnapshot(item.before,state,item.actor,item.predicted,h);
+     item.row.chosenAudit.outcomeValidation.horizons[h]=ahTelemetryAuditOutcomeValidationSnapshot(item.before,state,item.actor,item.predicted,h,{threatLimit:2});
      item.resolved[h]=true;
     }
    }
@@ -7144,7 +7156,7 @@ function ahTelemetrySelfPlayAudit(seed='audit',options={}){
     ? ahTelemetryPurposeProgress(state,next,p)
     : null;
    const purposeReachability=next
-    ? ahTelemetryPurposeReachability(state,action,p,{maxDepth:2,beamWidth:3})
+    ? ahTelemetryPurposeReachability(state,action,p,{maxDepth:Number(options.auditPurposeDepth??1),beamWidth:Number(options.auditPurposeBeam??2)})
     : null;
    const purposeDelta=Number(purposeProgress?.delta?.total||0);
    const reachablePurposeDelta=Number(purposeReachability?.reachableDelta||0);
@@ -7206,9 +7218,9 @@ function ahTelemetrySelfPlayAudit(seed='audit',options={}){
    * position. Use that result to cap the expensive shadow rollout used by
    * the audit itself. This is audit-only; live CPU search remains unchanged.
    */
-  const pilotPre=ahTelemetryPilotSearchAudit(state,p,{pilotNodes:8,branchLimit:3,depth:2,probe:true});
+  const pilotPre=ahTelemetryPilotSearchAudit(state,p,{pilotNodes:Number(options.auditPilotNodes??4),branchLimit:Number(options.auditPilotBranches??2),depth:Math.min(2,searchDepth),probe:true});
   const pilotBudget=(()=>{
-   const fallback=Math.max(32,Number(options.maxNodes??300));
+   const fallback=Math.max(24,Math.min(160,Number(options.maxNodes??96)));
    const rec=Number(pilotPre?.recommendedBudget||fallback);
    if(pilotPre?.routeUnstable&&rec<=32)return Math.min(fallback,128);
    if(pilotPre?.routeUnstable&&rec<=80)return Math.min(fallback,192);
@@ -7307,7 +7319,7 @@ function ahTelemetrySelfPlayAudit(seed='audit',options={}){
 
    const chosenAudit=choice?.action?(()=>{
     const chosenQuick=quick.find(x=>ahTelemetryActionMatches(x,choice.action));
-    const rollout=choice.rollout||ahTelemetryRollout(choice.action,p,searchDepth,state,{maxNodes:options.maxNodes??300});
+    const rollout=choice.rollout||ahTelemetryRollout(choice.action,p,searchDepth,state,{maxNodes:Math.max(24,Math.min(160,Number(options.maxNodes??96)))});
     const actualImmediate=rollout?.immediate??(chosenQuick?.score??null);
     return {
      action:choice.action,
