@@ -4298,7 +4298,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
  let nodes=0,truncated=false,stopReason=null,stopDetail=null;
  const makeStageStats=()=>({calls:0,elapsedMs:0,actionCandidates:0,expandedNodes:0,applyFailures:0,inversePruned:0,configRepeatPruned:0,stateLoopPruned:0,duplicateActionCandidates:0,duplicateNextStates:0,stageBudgetStops:0,globalCapStops:0,maxFrontier:0,maxDepthReached:0,completedPlans:0});
  const stageStats={root:makeStageStats(),opponent:makeStageStats(),nextSelf:makeStageStats()};
- const forecastStats={evaluateCalls:0,nodeCalls:0,opponentPlans:0,dangerEvaluations:0,branchesAttempted:0,branchesCompleted:0};
+ const forecastStats={evaluateCalls:0,nodeCalls:0,nodeElapsedMs:0,opponentPlans:0,dangerEvaluations:0,dangerElapsedMs:0,branchesAttempted:0,branchesCompleted:0,orchestrationInclusiveMs:0};
  let opponentBranchesBefore=0,opponentBranchesAfter=0;
  let lastFrontierSize=0,completedPlans=0;
  const rootValue=ahTelemetryShadowUtility(before,p);
@@ -4466,6 +4466,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
   stage.calls++;
   const completed=[];
   let frontier=[{state:startState,seq:[],value:turnPlanScore(startState,turnActor,startState)}];
+  stage.maxFrontier=Math.max(stage.maxFrontier,frontier.length);
   let expansions=0;
   let previousStablePlanKey=null;
   let previousStablePlanValue=null;
@@ -4535,10 +4536,10 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
   };
   for(let depth=0;depth<maxActions&&frontier.length;depth++){
     const next=[];
-    const seenActionKeys=new Set();
     const seenNextStateKeys=new Set();
     stage.maxDepthReached=Math.max(stage.maxDepthReached,depth+1);
     for(const item of frontier){
+      const seenActionKeys=new Set();
       let acts=ahTelemetryShadowLegalActions(item.state,turnActor)||[];
       if(turnActor!==p){
        const beforeCount=acts.length;
@@ -4557,13 +4558,13 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
         if(expansions>=stageBudget){
          truncated=true;
          stopReason=stopReason||'turn-plan-budget';
-         stopDetail=stopDetail||{stage:'expand-action',reason:'stage-budget',depth,expansions,maxNodes,stageBudget};
+         stopDetail=stopDetail||{stage:'expand-action',turnStage:stageName,reason:'stage-budget',depth,expansions,maxNodes,stageBudget};
          break;
         }
         if(nodes>=maxNodes){
          truncated=true;
          stopReason='global-node-cap';
-         stopDetail={stage:'expand-action',reason:'node-cap',depth,expansions,nodes,maxNodes,stageBudget,
+         stopDetail={stage:'expand-action',turnStage:stageName,reason:'node-cap',depth,expansions,nodes,maxNodes,stageBudget,
           nodeCapDiagnostic:nodeCapDiagnostic(depth)};
          break;
         }
@@ -4572,7 +4573,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
         if(nodes>=maxNodes){
          truncated=true;
          stopReason='global-node-cap';
-         stopDetail={stage:'expand-action',reason:'node-cap',depth,expansions,nodes,maxNodes,stageBudget,
+         stopDetail={stage:'expand-action',turnStage:stageName,reason:'node-cap',depth,expansions,nodes,maxNodes,stageBudget,
           nodeCapDiagnostic:nodeCapDiagnostic(depth)};
          break;
         }
@@ -4635,7 +4636,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
     if(end){
       const item=frontier.find(x=>(ahTelemetryShadowLegalActions(x.state,turnActor)||[]).some(a=>a.type==='endTurn'));
       if(item){
-        nodes++;
+        nodes++;stage.expandedNodes++;
         completed.push({
           state:ahTelemetryShadowApply(item.state,end),
           seq:item.seq.concat([ahTelemetryClone(end)]),
@@ -4673,6 +4674,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
  };
 
  const evaluateOpponentAndNext=(selfPlan,opponentBudget,nextSelfBudget)=>{
+  const forecastStartedAt=Date.now();
   forecastStats.evaluateCalls++;
   const oppActor=selfPlan.state?.currentPlayer;
   if(!oppActor||oppActor===p){
@@ -4700,11 +4702,12 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
    * about the opponent, not a claim that the opponent acts randomly.
    */
   const forecastNode=(state,actor,role,parent=null)=>{
+    const forecastNodeStartedAt=Date.now();
     forecastStats.nodeCalls++;
     const comp=ahTelemetryStrategicCompression(state,actor)||{};
     const curve=ahTelemetryStrategyCurve(state,actor)||{};
     const intent=ahTelemetryStrategicIntent(state,actor,predictionProfile,null)||{};
-    return {
+    const forecastResult={
       role,actor,phase:comp.phase||null,route:comp.route||curve.selectedRoute||null,
       themes:ahTelemetryClone(comp.themes||[]),
       strategicComplexity:Number(comp.strategicComplexity||0),
@@ -4716,6 +4719,8 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
       intent:ahTelemetryClone(intent),
       parentRole:parent?.role||null
     };
+    forecastStats.nodeElapsedMs+=Math.max(0,Date.now()-forecastNodeStartedAt);
+    return forecastResult;
   };
 
   let best=null;
@@ -4725,6 +4730,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
   forecastStats.opponentPlans+=oppPlans.length;
   if(!oppPlans.length){
     const rootForecast=forecastNode(selfPlan.state,p,'self-root');
+    forecastStats.orchestrationInclusiveMs+=Math.max(0,Date.now()-forecastStartedAt);
     return {
       value:turnPlanScore(selfPlan.state,p,before),line:selfPlan.seq,
       opponentReply:null,nextPlan:null,
@@ -4743,6 +4749,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
    * dangerous branch depending on the resulting state.
    */
   const dangerPlanRows=oppPlans.slice(0,Math.max(maxBranchPlans,oppPlans.length)).map((plan,index)=>{
+    const dangerStartedAt=Date.now();
     forecastStats.dangerEvaluations++;
     const state=plan?.state;
     const rootUtility=state?ahTelemetryShadowUtility(state,p):0;
@@ -4750,6 +4757,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
     const compression=state?ahTelemetryStrategicCompression(state,p):null;
     const battle=Number(compression?.battleThreat||0);
     const quickRootValue=Number((rootUtility+future*.18).toFixed(5));
+    forecastStats.dangerElapsedMs+=Math.max(0,Date.now()-dangerStartedAt);
     return {plan,index,quickRootValue,battle};
   });
   const minQuick=dangerPlanRows.length?Math.min(...dangerPlanRows.map(x=>x.quickRootValue)):0;
@@ -4782,6 +4790,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
     if(remaining<=0){
       truncated=true;
       stopReason=stopReason||'global-node-cap';
+      stopDetail=stopDetail||{stage:'forecast-branch',turnStage:'forecast',reason:'global-node-cap',nodes,maxNodes,branchIndex,branchPlanCount};
       break;
     }
     const branchesLeft=Math.max(1,branchPlanCount-branchIndex);
@@ -4954,6 +4963,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
       }
     };
   }
+  forecastStats.orchestrationInclusiveMs+=Math.max(0,Date.now()-forecastStartedAt);
   return best||{
     value:turnPlanScore(selfPlan.state,p,before),line:selfPlan.seq,
     opponentReply:null,nextPlan:null
