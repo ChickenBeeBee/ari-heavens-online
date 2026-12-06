@@ -4807,8 +4807,11 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
     const dangerShare=Math.max(0.0,Math.min(.22,Number(dangerRow.dangerScore||0)*.22));
     const branchShare=Math.min(1,baseShare+dangerShare);
     const branchBudget=Math.max(1,Math.floor(remaining*branchShare));
-    const oppSlice=Math.max(1,Math.min(opponentBudget,Math.floor(branchBudget*.58)));
-    const nextSlice=Math.max(0,Math.min(nextSelfBudget,branchBudget-oppSlice));
+    /* Opponent plans were already generated above and charged to the shared
+     * node counter. Do not reserve/subtract an opponent slice a second time
+     * here: this branch allocation is exclusively for the next-self search. */
+    const oppSlice=0;
+    const nextSlice=Math.max(0,Math.min(nextSelfBudget,branchBudget));
     const branchNodesBefore=nodes;
     const branchFutureBefore=ahTelemetryShadowFutureOpportunityValue(selfPlan.state,p);
     const branchPurposeBefore=ahTelemetryPurposeProgress(before,selfPlan.state,p);
