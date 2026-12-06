@@ -4668,6 +4668,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
   const result=completed.slice(0,beamWidth);
   result.earlyStopUsed=earlyStopUsed;
   result.earlyStopMargin=Number(earlyStopMargin.toFixed(4));
+  result.searchAudit={stopReason,stopDetail:ahTelemetryClone(stopDetail),nodesUsed:nodes,stageBudget,maxNodes,frontierRemaining:frontier.length,completedPlans,partialPlanAvailable:!completed.length&&frontier.length>0};
   return result;
  };
 
@@ -4828,7 +4829,8 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
         forecastStats.branchesNextSelfNoPlan++;
         if(forecastStats.branchStopSamples.length<12)forecastStats.branchStopSamples.push({
           branchIndex,action:ahTelemetryClone(opPlan?.seq?.[0]||null),reason:'next-self-no-plan',
-          nodes,maxNodes,remaining,branchBudget,oppSlice,nextSlice
+          nodes,maxNodes,remaining,branchBudget,oppSlice,nextSlice,
+          nextSelfAudit:ahTelemetryClone(nextSelf.searchAudit||null)
         });
       }
     }
