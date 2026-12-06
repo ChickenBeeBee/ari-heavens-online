@@ -2961,14 +2961,24 @@ function ahTelemetryCardTimingAdjustment(key,actor){
  * lets us compare "do this now" with an opponent response and continuation.
  * Exact stochastic card simulation remains a later layer.
  */
-function ahTelemetryShadowNeighbors(node,p){
- const out=[],i=CHAIN.indexOf(node);
+function ahTelemetryShadowNodeCount(state,node){
+ const s=state||{};
+ let n=Number(s.free?.[node]?.A||0)+Number(s.free?.[node]?.B||0);
+ for(const c of s.candies||[])if(c.node===node)n+=Number(c.attached?.A||0)+Number(c.attached?.B||0);
+ return n;
+}
+function ahTelemetryShadowCanEnter(state,node){
+ const cap=CAP[node];
+ return cap===undefined||ahTelemetryShadowNodeCount(state,node)<cap;
+}
+function ahTelemetryShadowNeighbors(node,p,state){
+ const out=[],i=CHAIN.indexOf(node),s=state||{};
  if(i>=0){
   if(i>0)out.push(CHAIN[i-1]);if(i<6)out.push(CHAIN[i+1]);
   if(node===p+'1')out.push(p+'w');
   if(node==='A2')out.push('B2');else if(node==='B2')out.push('A2');
- }else if(node===p+'w')out.push('C');
- return out;
+ }else if(node===p+'w'&&!(Number(s.shortcutBlock?.[p]||0)>0))out.push('C');
+ return out.filter(to=>ahTelemetryShadowCanEnter(s,to));
 }
 function ahTelemetryShadowLegalActions(state,player){
  const s=state||{},p=player||s.currentPlayer,q=opp(p),out=[];
@@ -2980,13 +2990,20 @@ function ahTelemetryShadowLegalActions(state,player){
   for(const c of s.candies||[])n+=Number(c.attached?.[pl]||0);
   return n;
  };
+ if(s.rainSelect){
+  if(s.rainSelect.player!==p)return out;
+  const nodes=[...CHAIN,'Aw','Bw'].filter(node=>ahTelemetryShadowNodeCount(s,node)>0);
+  for(const node of nodes)push('resolveRain',{node});
+  return out;
+ }
  if(Number(s.actions||0)>0){
-  for(const node of [p+'1',p+'w'])if((s.hand?.[p]||0)>0)push('placeAnt',{node});
+  for(const node of [p+'1',p+'w'])if((s.hand?.[p]||0)>0&&ahTelemetryShadowCanEnter(s,node))push('placeAnt',{node});
   for(const from of Object.keys(s.free||{})){
    if((s.free[from]?.[p]||0)<=0)continue;
-   for(const to of ahTelemetryShadowNeighbors(from,p))push('moveAnt',{from,to});
+   for(const to of ahTelemetryShadowNeighbors(from,p,s))push('moveAnt',{from,to});
   }
   for(const c of s.candies||[])for(const dir of ['own','enemy']){
+   if(c.bomb&&dir!=='enemy')continue;
    const i=CHAIN.indexOf(c.node),step=dir==='own'?(p==='A'?-1:1):(p==='A'?1:-1),j=i+step;
    if(i<0||j<0||j>6)continue;
    const target=CHAIN[j];
@@ -3001,8 +3018,6 @@ function ahTelemetryShadowLegalActions(state,player){
   if((s.free?.[c.node]?.[p]||0)>0)push('attachAnt',{candyId:c.id});
   if((c.attached?.[p]||0)>0&&(c.attached?.[q]||0)>0)push('startBattle',{candyId:c.id});
  }
- // Mirror the real one-card-per-turn rule. Recycled cards can still become
- // legal again when the shadow state explicitly makes them available.
  if(!s.cardUsed&&!s.typhoonLocked?.[p]){
   for(const k of s.decks?.[p]||[]){
    if(s.cards?.[p]?.[k])continue;
