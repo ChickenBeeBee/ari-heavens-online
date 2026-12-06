@@ -4296,7 +4296,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
  const budget=Number(options?.maxNodes);
  const maxNodes=Math.max(1,Number.isFinite(budget)?budget:Math.max(96,maxDepth*96));
  let nodes=0,truncated=false,stopReason=null,stopDetail=null;
- const makeStageStats=()=>({calls:0,elapsedMs:0,actionCandidates:0,expandedNodes:0,applyFailures:0,inversePruned:0,configRepeatPruned:0,stateLoopPruned:0,duplicateActionCandidates:0,duplicateNextStates:0,stageBudgetStops:0,globalCapStops:0,maxFrontier:0,maxDepthReached:0,completedPlans:0});
+ const makeStageStats=()=>({calls:0,elapsedMs:0,actionCandidates:0,generatedActionCandidates:0,expandedActionTypes:{},generatedActionTypes:{},selectedActionTypes:{},expandedSamples:[],prunedSamples:{inverse:[],configRepeat:[],applyFailure:[],stateLoop:[],stageBudget:[],globalCap:[]},expandedNodes:0,applyFailures:0,inversePruned:0,configRepeatPruned:0,stateLoopPruned:0,duplicateActionCandidates:0,duplicateNextStates:0,stageBudgetStops:0,globalCapStops:0,maxFrontier:0,maxDepthReached:0,completedPlans:0});
  const stageStats={root:makeStageStats(),opponent:makeStageStats(),nextSelf:makeStageStats()};
  const forecastStats={evaluateCalls:0,nodeCalls:0,nodeElapsedMs:0,opponentPlans:0,dangerEvaluations:0,dangerElapsedMs:0,branchesAttempted:0,branchesCompleted:0,orchestrationInclusiveMs:0};
  let opponentBranchesBefore=0,opponentBranchesAfter=0;
@@ -4541,6 +4541,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
     for(const item of frontier){
       const seenActionKeys=new Set();
       let acts=ahTelemetryShadowLegalActions(item.state,turnActor)||[];
+      if(options?.detailedTrace){stage.generatedActionCandidates+=acts.length;for(const a of acts){const t=a?.type||'unknown';stage.generatedActionTypes[t]=(stage.generatedActionTypes[t]||0)+1;}}
       if(turnActor!==p){
        const beforeCount=acts.length;
        opponentBranchesBefore+=beforeCount;
@@ -4550,18 +4551,21 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
        opponentBranchesAfter+=acts.length;
       }
       stage.actionCandidates+=acts.length;
+      if(options?.detailedTrace){for(const a of acts){const t=a?.type||'unknown';stage.selectedActionTypes[t]=(stage.selectedActionTypes[t]||0)+1;}}
       const ranked=[];
       for(const a of acts){
         const actionSig=JSON.stringify(a);
         if(seenActionKeys.has(actionSig))stage.duplicateActionCandidates++;
         else seenActionKeys.add(actionSig);
         if(expansions>=stageBudget){
+         if(options?.detailedTrace&&stage.prunedSamples.stageBudget.length<8)stage.prunedSamples.stageBudget.push({depth:depth+1,actor:turnActor,action:ahTelemetryClone(a),prefix:ahTelemetryClone(item.seq.slice(-3))});
          truncated=true;
          stopReason=stopReason||'turn-plan-budget';
          stopDetail=stopDetail||{stage:'expand-action',turnStage:stageName,reason:'stage-budget',depth,expansions,maxNodes,stageBudget};
          break;
         }
         if(nodes>=maxNodes){
+         if(options?.detailedTrace&&stage.prunedSamples.globalCap.length<8)stage.prunedSamples.globalCap.push({depth:depth+1,actor:turnActor,action:ahTelemetryClone(a),prefix:ahTelemetryClone(item.seq.slice(-3))});
          truncated=true;
          stopReason='global-node-cap';
          stopDetail={stage:'expand-action',turnStage:stageName,reason:'node-cap',depth,expansions,nodes,maxNodes,stageBudget,
@@ -4571,6 +4575,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
         expansions++;nodes++;stage.expandedNodes++;
         if(a.__ahSearchClass==='skeptic')skepticNodes++;else if(turnActor!==p)predictionNodes++;
         if(nodes>=maxNodes){
+         if(options?.detailedTrace&&stage.prunedSamples.globalCap.length<8)stage.prunedSamples.globalCap.push({depth:depth+1,actor:turnActor,action:ahTelemetryClone(a),prefix:ahTelemetryClone(item.seq.slice(-3))});
          truncated=true;
          stopReason='global-node-cap';
          stopDetail={stage:'expand-action',turnStage:stageName,reason:'node-cap',depth,expansions,nodes,maxNodes,stageBudget,
@@ -4578,17 +4583,18 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
          break;
         }
         const prev=item.seq[item.seq.length-1];
-        if(immediateInverse(prev,a)){stage.inversePruned++;continue;}
-        if(configCount(item.seq,a)>=2){stage.configRepeatPruned++;continue;}
+        if(immediateInverse(prev,a)){stage.inversePruned++;if(options?.detailedTrace&&stage.prunedSamples.inverse.length<8)stage.prunedSamples.inverse.push({depth:depth+1,actor:turnActor,action:ahTelemetryClone(a),prefix:ahTelemetryClone(item.seq.slice(-3))});continue;}
+        if(configCount(item.seq,a)>=2){stage.configRepeatPruned++;if(options?.detailedTrace&&stage.prunedSamples.configRepeat.length<8)stage.prunedSamples.configRepeat.push({depth:depth+1,actor:turnActor,action:ahTelemetryClone(a),prefix:ahTelemetryClone(item.seq.slice(-3))});continue;}
         const ns=ahTelemetryShadowApply(item.state,a);
-        if(!ns){stage.applyFailures++;continue;}
+        if(!ns){stage.applyFailures++;if(options?.detailedTrace&&stage.prunedSamples.applyFailure.length<8)stage.prunedSamples.applyFailure.push({depth:depth+1,actor:turnActor,action:ahTelemetryClone(a),prefix:ahTelemetryClone(item.seq.slice(-3))});continue;}
         const sig=stateKey(ns);
         if(seenNextStateKeys.has(sig))stage.duplicateNextStates++;
         else seenNextStateKeys.add(sig);
-        if(item.seq.some((x,idx)=>idx>=Math.max(0,item.seq.length-2)&&stateKey(ahTelemetryShadowApply(item.state,x))===sig)){stage.stateLoopPruned++;continue;}
+        if(item.seq.some((x,idx)=>idx>=Math.max(0,item.seq.length-2)&&stateKey(ahTelemetryShadowApply(item.state,x))===sig)){stage.stateLoopPruned++;if(options?.detailedTrace&&stage.prunedSamples.stateLoop.length<8)stage.prunedSamples.stateLoop.push({depth:depth+1,actor:turnActor,action:ahTelemetryClone(a),prefix:ahTelemetryClone(item.seq.slice(-3))});continue;}
         const seq=item.seq.concat([ahTelemetryClone(a)]);
         const v=turnPlanScore(ns,turnActor,startState);
         ranked.push({state:ns,seq,value:v});
+        if(options?.detailedTrace){const sample={depth:depth+1,actor:turnActor,action:ahTelemetryClone(a),searchClass:a.__ahSearchClass||null,prefix:ahTelemetryClone(item.seq.slice(-3)),planScore:v,turnEnded:a.type==='endTurn'};stage.expandedSamples.push(sample);stage.expandedSamples.sort((x,y)=>Number(y.planScore||0)-Number(x.planScore||0));if(stage.expandedSamples.length>12)stage.expandedSamples.length=12;const t=a?.type||'unknown';stage.expandedActionTypes[t]=(stage.expandedActionTypes[t]||0)+1;}
         if(a.type==='endTurn'){
           completed.push({state:ns,seq,value:v,turnEnded:true});
           completedPlans++;
@@ -6740,19 +6746,18 @@ function ahTelemetryVeryHardShadowChoose(state,player,depth=3,options={}){
  const remaining=Math.max(1,Math.ceil((MAXTURN-Number(state.turn||0))/2));
  const searchDepth=Math.min(5,Math.max(3,remaining<=2?remaining+1:depth));
  let best=null;
+ const diagnosticCandidates=[];
  for(const item of shortlist){
   const raw=ahTelemetryRollout(item.action,player,searchDepth,state,options);
-  if(!raw){
-   if(!best||item.base>best.score)best={action:item.action,score:item.base,rollout:null,immediate:item.immediate,base:item.base};
-   continue;
-  }
+  if(!raw){const fallbackScore=item.base;if(options?.detailedTrace)diagnosticCandidates.push({rank:item.index+1,action:ahTelemetryClone(item.action),quickScore:item.score,immediate:item.immediate,baseScore:item.base,futureWeight:0,rolloutValue:null,finalScore:fallbackScore,rollout:null});if(!best||item.base>best.score)best={action:item.action,score:item.base,rollout:null,immediate:item.immediate,base:item.base};continue;}
   const futureWeight=item.action.type==='endTurn'?0.16:0.42;
   const finalScore=item.score+raw.value*futureWeight;
-  if(!best||finalScore>best.score){
-   best={action:item.action,score:Number(finalScore.toFixed(4)),rollout:raw,immediate:item.immediate,base:item.base,strategyCurveScore:item.strategyCurveScore??null,strategyCurve:item.strategyCurve??null};
-  }
+  if(options?.detailedTrace)diagnosticCandidates.push({rank:item.index+1,action:ahTelemetryClone(item.action),quickScore:item.score,immediate:item.immediate,baseScore:item.base,strategyCurveScore:item.strategyCurveScore??null,futureWeight,rolloutValue:raw.value,finalScore:Number(finalScore.toFixed(4)),rollout:{nodes:raw.nodes,maxNodes:raw.maxNodes,truncated:!!raw.truncated,stopReason:raw.stopReason||null,stopDetail:ahTelemetryClone(raw.stopDetail||null),principalVariation:ahTelemetryClone(raw.principalVariation||[]),plan:ahTelemetryClone(raw.plan||[]),nextTurnPlan:ahTelemetryClone(raw.nextTurnPlan||[]),opponentReply:ahTelemetryClone(raw.opponentReply||null),opponentActionModel:ahTelemetryClone(raw.opponentActionModel||null),predictionStrength:raw.predictionStrength??null,predictionPhase:raw.predictionPhase??null,searchExpansionReason:ahTelemetryClone(raw.searchExpansionReason||[]),dangerBranchPriority:ahTelemetryClone(raw.dangerBranchPriority||null),branchBudgetAudit:ahTelemetryClone(raw.branchBudgetAudit||[]),branchBudgetSummary:ahTelemetryClone(raw.branchBudgetSummary||null),stageDiagnostics:ahTelemetryClone(raw.stageDiagnostics||null)}});
+  if(!best||finalScore>best.score)best={action:item.action,score:Number(finalScore.toFixed(4)),rollout:raw,immediate:item.immediate,base:item.base,strategyCurveScore:item.strategyCurveScore??null,strategyCurve:item.strategyCurve??null};
  }
- return best||{action:legal[0],score:0,rollout:null,immediate:0,base:0};
+ const result=best||{action:legal[0],score:0,rollout:null,immediate:0,base:0};
+ if(options?.detailedTrace){const selectedIndex=diagnosticCandidates.findIndex(x=>ahTelemetryActionMatches(x.action,result.action));if(selectedIndex>=0)diagnosticCandidates[selectedIndex].selected=true;result.diagnosticCandidates=diagnosticCandidates;}
+ return result;
 }
 /* Compatibility alias for existing self-play callers and diagnostics. */
 function ahTelemetrySelfPlayChoose(state,player,depth=3){
@@ -7277,7 +7282,7 @@ function ahTelemetrySelfPlayAudit(seed='audit',options={}){
    if(rec<=160)return Math.min(fallback,192);
    return fallback;
   })();
-  const choice=ahTelemetryVeryHardShadowChoose(state,p,searchDepth,{maxNodes:pilotBudget,opponentHistoryEvents:shadowActionEvents,pilotEvidence:pilotPre});
+  const choice=ahTelemetryVeryHardShadowChoose(state,p,searchDepth,{maxNodes:pilotBudget,opponentHistoryEvents:shadowActionEvents,pilotEvidence:pilotPre,detailedTrace:options.detailedTrace===true});
 
   /*
    * Strategy Curve v0.4 transition audit:
@@ -7455,11 +7460,13 @@ function ahTelemetrySelfPlayAudit(seed='audit',options={}){
      strategyCurve:choice?.strategyCurve??null,
      strategyCurveTransition:choice?.action?ahTelemetryStrategyCurveTransition(state,p,choice.action,choice.strategyCurve||null):null,
      strategyCurveTransitions:ahTelemetryStrategyCurveActionTransitions(state,p,choice?.strategyCurve||null,8),
-     actionEvaluation:ahTelemetryActionEvaluationBreakdown(state,ahTelemetryShadowApply(state,choice.action),choice.action,p,rollout)
+     actionEvaluation:ahTelemetryActionEvaluationBreakdown(state,ahTelemetryShadowApply(state,choice.action),choice.action,p,rollout),
+     candidateRollouts:choice?.diagnosticCandidates??null
     };
    })():null;
   const row={
    turn:Number(state.turn||0),player:p,actions:Number(state.actions||0),
+   positionSnapshot:options.detailedTrace===true?ahTelemetryClone(state):null,
    hand:{A:Number(state.hand?.A||0),B:Number(state.hand?.B||0)},
    free:{A:Object.fromEntries(Object.entries(state.free||{}).filter(([,v])=>(v?.A||0)>0)),B:Object.fromEntries(Object.entries(state.free||{}).filter(([,v])=>(v?.B||0)>0))},
    candies:(state.candies||[]).map(c=>({id:c.id,node:c.node,points:c.points,need:c.need,attached:{A:c.attached?.A||0,B:c.attached?.B||0}})),
@@ -7611,7 +7618,7 @@ function ahTelemetryPilotDiagnosticSummary(pilot){
 function ahTelemetrySelfPlayAuditSummary(seed='audit',options={}){
  const out=ahTelemetrySelfPlayAudit(seed,{...options,maxSteps:options.maxSteps??12,depth:options.depth??2});
  return {
-  schema:'selfplay-audit-summary-v17',
+  schema:'selfplay-audit-summary-v18-detailed-trace',
   seed:out.seed,
   firstPlayer:out.firstPlayer,
   result:out.result,
@@ -7619,6 +7626,7 @@ function ahTelemetrySelfPlayAuditSummary(seed='audit',options={}){
   steps:out.steps.map(x=>({
    turn:x.turn,
    player:x.player,
+   positionSnapshot:x.positionSnapshot??null,
    chosen:x.chosen?.type||null,
    chosenRootAction:x.chosenAudit?.action?.type||null,
    rolloutNodes:x.chosenAudit?.rolloutNodes??null,
@@ -7665,6 +7673,7 @@ function ahTelemetrySelfPlayAuditSummary(seed='audit',options={}){
     rollout:x.chosenAudit?.rolloutPurposeDelta??null
    },
    candidateComparison:x.chosenAudit?.candidateComparison??null,
+   candidateRollouts:x.chosenAudit?.candidateRollouts??null,
    actionEvaluation:x.chosenAudit?.actionEvaluation??null,
    outcomeValidation:x.chosenAudit?.outcomeValidation??null,
    strategicVector:{
