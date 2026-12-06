@@ -5008,11 +5008,47 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
  const total=Math.max(1,maxNodes);
  let earlyStopUsed=false;
  let earlyStopMargin=.045;
- const currentBudget=Math.max(8,Math.floor(total*(.42+.08*complexity)));
- /* Prediction strength shifts work away from blind opponent branching.  The
-  * saved nodes remain available to the self/continuation stages. */
- const opponentBudget=Math.max(8,Math.floor(total*(.24+.05*complexity+.06*(1-predictionProfile.strength))));
- const nextSelfBudget=Math.max(6,Math.floor(total*(.24+.03*complexity+.06*predictionProfile.strength)));
+ /*
+  * Exploration budget profiles are explicit, overridable experiment inputs.
+  * A-D are starting hypotheses, not fixed truths; self-play audits can compare
+  * them under identical seeds and node caps. If no profile is supplied, keep
+  * the existing complexity/prediction-aware allocation as the baseline.
+  */
+ const budgetProfiles={
+  A:{id:'A',label:'balanced',shares:{root:.40,opponent:.30,nextSelf:.30}},
+  B:{id:'B',label:'deep-continuation',shares:{root:.25,opponent:.25,nextSelf:.50}},
+  C:{id:'C',label:'opponent-defense',shares:{root:.25,opponent:.50,nextSelf:.25}},
+  D:{id:'D',label:'candidate-breadth',shares:{root:.55,opponent:.25,nextSelf:.20}}
+ };
+ const requestedProfile=typeof options?.budgetProfile==='string'
+  ?(budgetProfiles[options.budgetProfile]||null)
+  :(options?.budgetProfile||null);
+ const defaultShares={
+  root:.42+.08*complexity,
+  opponent:.24+.05*complexity+.06*(1-predictionProfile.strength),
+  nextSelf:.24+.03*complexity+.06*predictionProfile.strength
+ };
+ const rawShares=requestedProfile?.shares||defaultShares;
+ const safeShares={
+  root:Math.max(.05,Number(rawShares.root)||0),
+  opponent:Math.max(.05,Number(rawShares.opponent)||0),
+  nextSelf:Math.max(.05,Number(rawShares.nextSelf)||0)
+ };
+ const shareTotal=safeShares.root+safeShares.opponent+safeShares.nextSelf;
+ const normalizedShares={
+  root:safeShares.root/shareTotal,
+  opponent:safeShares.opponent/shareTotal,
+  nextSelf:safeShares.nextSelf/shareTotal
+ };
+ const budgetProfileAudit={
+  id:String(requestedProfile?.id||'adaptive-default'),
+  label:String(requestedProfile?.label||'complexity-and-prediction-adaptive'),
+  shares:Object.fromEntries(Object.entries(normalizedShares).map(([k,v])=>[k,Number(v.toFixed(4))])),
+  source:requestedProfile?'experiment-profile':'adaptive-default'
+ };
+ const currentBudget=Math.max(8,Math.floor(total*normalizedShares.root));
+ const opponentBudget=Math.max(8,Math.floor(total*normalizedShares.opponent));
+ const nextSelfBudget=Math.max(6,Math.floor(total*normalizedShares.nextSelf));
  const plans=rootEnded
    ?[{state:after,seq:[],value:turnPlanScore(after,after.currentPlayer,before),turnEnded:true}]
    :buildTurnPlans(after,p,currentBudget,5,4,'root');
@@ -5079,6 +5115,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
   earlyStopUsed,
   earlyStopMargin:Number(earlyStopMargin.toFixed(4)),
   turnBudgets:[currentBudget,opponentBudget,nextSelfBudget],
+  budgetProfile:ahTelemetryClone(budgetProfileAudit),
   complexity:Number(complexity.toFixed(3)),
   predictionStrength:Number((Number(predictionProfile?.strength)||0).toFixed(3)),
   predictionPhase:Number((Number(predictionProfile?.phase)||0).toFixed(3)),
