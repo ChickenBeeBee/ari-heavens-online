@@ -4298,7 +4298,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
  let nodes=0,truncated=false,stopReason=null,stopDetail=null;
  const makeStageStats=()=>({calls:0,elapsedMs:0,actionCandidates:0,generatedActionCandidates:0,expandedActionTypes:{},generatedActionTypes:{},selectedActionTypes:{},expandedSamples:[],prunedSamples:{inverse:[],configRepeat:[],applyFailure:[],stateLoop:[],stageBudget:[],globalCap:[]},expandedNodes:0,applyFailures:0,inversePruned:0,configRepeatPruned:0,stateLoopPruned:0,duplicateActionCandidates:0,duplicateNextStates:0,stageBudgetStops:0,globalCapStops:0,maxFrontier:0,maxDepthReached:0,completedPlans:0});
  const stageStats={root:makeStageStats(),opponent:makeStageStats(),nextSelf:makeStageStats()};
- const forecastStats={evaluateCalls:0,nodeCalls:0,nodeElapsedMs:0,opponentPlans:0,dangerEvaluations:0,dangerElapsedMs:0,branchesAttempted:0,branchesCompleted:0,orchestrationInclusiveMs:0};
+ const forecastStats={evaluateCalls:0,nodeCalls:0,nodeElapsedMs:0,opponentPlans:0,dangerEvaluations:0,dangerElapsedMs:0,branchesAttempted:0,branchesCompleted:0,branchesSkippedNoBudget:0,branchesNextSelfBudgetZero:0,branchesNextSelfNoPlan:0,branchesWithNextSelfPlan:0,branchesStoppedAtNodeCap:0,branchStopSamples:[],orchestrationInclusiveMs:0};
  let opponentBranchesBefore=0,opponentBranchesAfter=0;
  let lastFrontierSize=0,completedPlans=0;
  const rootValue=ahTelemetryShadowUtility(before,p);
@@ -4786,6 +4786,11 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
     const opPlan=dangerRow.plan;
     const remaining=Math.max(0,maxNodes-nodes);
     if(remaining<=0){
+      forecastStats.branchesSkippedNoBudget++;
+      if(forecastStats.branchStopSamples.length<12)forecastStats.branchStopSamples.push({
+        branchIndex,action:ahTelemetryClone(opPlan?.seq?.[0]||null),reason:'no-global-budget',
+        nodes,maxNodes,remaining,branchPlanCount
+      });
       truncated=true;
       stopReason=stopReason||'global-node-cap';
       stopDetail=stopDetail||{stage:'forecast-branch',turnStage:'forecast',reason:'global-node-cap',nodes,maxNodes,branchIndex,branchPlanCount};
@@ -4810,6 +4815,23 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
     const nextSelf=opPlan.state?.currentPlayer===p&&nextSlice>0
       ?buildTurnPlans(opPlan.state,p,nextSlice,3,3,'nextSelf')
       :[];
+    if(opPlan.state?.currentPlayer===p){
+      if(nextSlice<=0){
+        forecastStats.branchesNextSelfBudgetZero++;
+        if(forecastStats.branchStopSamples.length<12)forecastStats.branchStopSamples.push({
+          branchIndex,action:ahTelemetryClone(opPlan?.seq?.[0]||null),reason:'next-self-budget-zero',
+          nodes,maxNodes,remaining,branchBudget,oppSlice,nextSlice
+        });
+      }else if(nextSelf.length){
+        forecastStats.branchesWithNextSelfPlan++;
+      }else{
+        forecastStats.branchesNextSelfNoPlan++;
+        if(forecastStats.branchStopSamples.length<12)forecastStats.branchStopSamples.push({
+          branchIndex,action:ahTelemetryClone(opPlan?.seq?.[0]||null),reason:'next-self-no-plan',
+          nodes,maxNodes,remaining,branchBudget,oppSlice,nextSlice
+        });
+      }
+    }
     const next=nextSelf[0]||null;
     const terminalState=next?.state||opPlan.state;
     const value=turnPlanScore(terminalState,p,before);
@@ -4851,6 +4873,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
     };
     forecastBranches.push(branch);
     forecastStats.branchesCompleted++;
+    if(truncated&&nodes>=maxNodes)forecastStats.branchesStoppedAtNodeCap++;
 
     /*
      * Keep the best line for PV display, but do not let a single optimistic
@@ -6992,7 +7015,8 @@ function ahTelemetryAuditAggregate(runs){
      dst.maxDepthReached=Math.max(Number(dst.maxDepthReached)||0,Number(src.maxDepthReached)||0);
     }
     const src=sd.forecast||{},dst=out.search.stageDiagnostics.forecast;
-    for(const key of ['evaluateCalls','nodeCalls','opponentPlans','dangerEvaluations','branchesAttempted','branchesCompleted'])dst[key]=(Number(dst[key])||0)+Number(src[key]||0);
+    for(const key of ['evaluateCalls','nodeCalls','opponentPlans','dangerEvaluations','branchesAttempted','branchesCompleted','branchesSkippedNoBudget','branchesNextSelfBudgetZero','branchesNextSelfNoPlan','branchesWithNextSelfPlan','branchesStoppedAtNodeCap'])dst[key]=(Number(dst[key])||0)+Number(src[key]||0);
+    if(Array.isArray(src.branchStopSamples))dst.branchStopSamples=(dst.branchStopSamples||[]).concat(src.branchStopSamples).slice(0,24);
    }
    if(sr==='turn-plan-converged')out.search.converged++;
    if(Number.isFinite(Number(cv?.score))){out.search.convergenceScoreSum+=Number(cv.score);out.search.convergenceSamples++;}
