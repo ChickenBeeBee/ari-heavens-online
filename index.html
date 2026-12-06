@@ -5035,11 +5035,11 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
   nextSelf:Math.max(.05,Number(rawShares.nextSelf)||0)
  };
  const shareTotal=safeShares.root+safeShares.opponent+safeShares.nextSelf;
- const normalizedShares={
+ const normalizedShares=requestedProfile?{
   root:safeShares.root/shareTotal,
   opponent:safeShares.opponent/shareTotal,
   nextSelf:safeShares.nextSelf/shareTotal
- };
+ }:safeShares;
  const budgetProfileAudit={
   id:String(requestedProfile?.id||'adaptive-default'),
   label:String(requestedProfile?.label||'complexity-and-prediction-adaptive'),
