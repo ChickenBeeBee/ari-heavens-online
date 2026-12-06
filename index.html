@@ -7702,6 +7702,16 @@ function ahTelemetrySelfPlayAuditSummary(seed='audit',options={}){
     after:x.chosenAudit?.opponentBranchesAfter??null,
     pruned:x.chosenAudit?.opponentBranchesPruned??null
    },
+   search:{
+    rolloutNodes:x.chosenAudit?.rolloutNodes??null,
+    rolloutBudget:x.chosenAudit?.rolloutBudget??null,
+    truncated:!!x.chosenAudit?.rolloutTruncated,
+    stopReason:x.chosenAudit?.rolloutStopReason??null,
+    stopDetail:x.chosenAudit?.rolloutStopDetail??null,
+    stages:ahTelemetryClone(x.chosenAudit?.rolloutStageDiagnostics??null),
+    frontierRemaining:x.chosenAudit?.rolloutFrontierRemaining??null,
+    completedPlans:x.chosenAudit?.rolloutCompletedPlans??null
+   },
    searchExpansion:{
     predictionNodes:x.chosenAudit?.predictionNodes??null,
     skepticNodes:x.chosenAudit?.skepticNodes??null,
