@@ -3023,6 +3023,7 @@ function ahTelemetryShadowLegalActions(state,player){
   for(const k of s.decks?.[p]||[]){
    if(s.cards?.[p]?.[k])continue;
    if(k==='showdown'&&(Number(s.turn||0)<20||fieldAnts('A')<=0||fieldAnts('B')<=0))continue;
+   if(k==='rain'&&[...CHAIN,'Aw','Bw'].every(node=>ahTelemetryShadowNodeCount(s,node)<=0))continue;
    push('useCard',{card:k});
   }
  }
