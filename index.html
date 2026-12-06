@@ -7934,6 +7934,37 @@ window.AH_AI_TELEMETRY.selfPlayAuditHistory=ahTelemetrySelfPlayAuditHistory;
 window.AH_AI_TELEMETRY.selfPlayAuditAnalyzeStored=ahTelemetrySelfPlayAuditAnalyzeStored;
 window.AH_AI_TELEMETRY.selfPlayHistory=ahTelemetrySelfPlayHistory;
 window.AH_AI_TELEMETRY.auditConsoleSummary=ahTelemetryAuditConsoleSummary;
+window.AH_AI_TELEMETRY.compareBudgetProfiles=ahTelemetryCompareBudgetProfiles;
+
+/*
+ * Public, safe console entry point for A-D budget-profile smoke tests.
+ * Uses a deterministic shadow starting state; it never reads or mutates the
+ * live match state. The same action and node cap are used for every profile.
+ */
+function ahTelemetryCompareBudgetProfiles(seed='budget-profile-check',options={}){
+ const state=ahTelemetrySelfPlayInitialState(String(seed),options);
+ const player=state.currentPlayer;
+ const legal=ahTelemetryShadowLegalActions(state,player);
+ const action=options.action||legal.find(a=>a.type!=='endTurn')||legal[0];
+ if(!action)return {ok:false,error:'no-legal-action',seed:String(seed)};
+ const maxNodes=Math.max(1,Math.min(2000,Number(options.maxNodes)||96));
+ const profiles=['A','B','C','D'];
+ const results=profiles.map(profile=>{
+  const r=ahTelemetryRollout(action,player,3,state,{
+   maxNodes,budgetProfile:profile,
+   predictionProfile:options.predictionProfile||undefined
+  });
+  return {
+   profile,action:ahTelemetryClone(action),nodes:r?.nodes??null,
+   value:r?.value??null,truncated:!!r?.truncated,
+   stopReason:r?.stopReason??null,turnBudgets:r?.turnBudgets??null,
+   allocation:r?.budgetProfile?.shares??null,
+   forecast:r?.forecastTree?.summary??null
+  };
+ });
+ return {ok:true,schema:'ai-budget-profile-comparison-v1',seed:String(seed),
+  player,action:ahTelemetryClone(action),maxNodes,results};
+}
 
 /* ---------- end AI telemetry ---------- */
 
