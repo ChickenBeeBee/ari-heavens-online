@@ -4463,6 +4463,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
  const buildTurnPlans=(startState,turnActor,stageBudget,beamWidth=5,maxActions=4,stageName='root')=>{
   const stage=stageStats[stageName]||stageStats.root;
   const stageStartedAt=Date.now();
+  const stageQuota=Number.isFinite(Number(stageQuotas?.[stageName]))?Number(stageQuotas[stageName]):Infinity;
   stage.calls++;
   const completed=[];
   const nodesAtStart=nodes;
@@ -4559,11 +4560,12 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
         const actionSig=JSON.stringify(a);
         if(seenActionKeys.has(actionSig))stage.duplicateActionCandidates++;
         else seenActionKeys.add(actionSig);
-        if(expansions>=stageBudget){
+        if(expansions>=stageBudget||stage.expandedNodes>=stageQuota){
          if(options?.detailedTrace&&stage.prunedSamples.stageBudget.length<8)stage.prunedSamples.stageBudget.push({depth:depth+1,actor:turnActor,action:ahTelemetryClone(a),prefix:ahTelemetryClone(item.seq.slice(-3))});
          truncated=true;
          localStopReason=localStopReason||'turn-plan-budget';
-         localStopDetail=localStopDetail||{stage:'expand-action',turnStage:stageName,reason:'stage-budget',depth,expansions,maxNodes,stageBudget};
+         const quotaReached=stage.expandedNodes>=stageQuota;
+         localStopDetail=localStopDetail||{stage:'expand-action',turnStage:stageName,reason:quotaReached?'stage-quota':'stage-budget',depth,expansions,nodesUsed:nodes-nodesAtStart,maxNodes,stageBudget,stageQuota:Number.isFinite(stageQuota)?stageQuota:null,stageExpanded:stage.expandedNodes};
          break;
         }
         if(nodes>=maxNodes){
@@ -4633,7 +4635,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
       }
     }
   }
-  if(!completed.length&&nodes<maxNodes){
+  if(!completed.length&&nodes<maxNodes&&stage.expandedNodes<stageQuota){
     const end=frontier.map(item=>(ahTelemetryShadowLegalActions(item.state,turnActor)||[]).find(a=>a.type==='endTurn')).find(Boolean);
     if(end){
       const item=frontier.find(x=>(ahTelemetryShadowLegalActions(x.state,turnActor)||[]).some(a=>a.type==='endTurn'));
@@ -4669,7 +4671,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
   const result=completed.slice(0,beamWidth);
   result.earlyStopUsed=earlyStopUsed;
   result.earlyStopMargin=Number(earlyStopMargin.toFixed(4));
-  result.searchAudit={stopReason:localStopReason,stopDetail:ahTelemetryClone(localStopDetail),nodesUsed:nodes-nodesAtStart,stageBudget,maxNodes,frontierRemaining:frontier.length,completedPlans:completed.length,totalCompletedPlans:completedPlans,partialPlanAvailable:!completed.length&&frontier.length>0};
+  result.searchAudit={stopReason:localStopReason,stopDetail:ahTelemetryClone(localStopDetail),nodesUsed:nodes-nodesAtStart,stageBudget,stageQuota:Number.isFinite(stageQuota)?stageQuota:null,stageExpanded:stage.expandedNodes,maxNodes,frontierRemaining:frontier.length,completedPlans:completed.length,totalCompletedPlans:completedPlans,partialPlanAvailable:!completed.length&&frontier.length>0};
   return result;
  };
 
@@ -5048,7 +5050,14 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
  };
  const currentBudget=Math.max(8,Math.floor(total*normalizedShares.root));
  const opponentBudget=Math.max(8,Math.floor(total*normalizedShares.opponent));
- const nextSelfBudget=Math.max(6,Math.floor(total*normalizedShares.nextSelf));
+ /* Explicit experiment profiles are hard stage quotas across the WHOLE
+  * rollout, not per-call hints. Give integer-rounding remainder to nextSelf. */
+ const nextSelfBudget=requestedProfile
+  ?Math.max(6,total-currentBudget-opponentBudget)
+  :Math.max(6,Math.floor(total*normalizedShares.nextSelf));
+ const stageQuotas=requestedProfile
+  ?{root:currentBudget,opponent:opponentBudget,nextSelf:nextSelfBudget}
+  :null;
  const plans=rootEnded
    ?[{state:after,seq:[],value:turnPlanScore(after,after.currentPlayer,before),turnEnded:true}]
    :buildTurnPlans(after,p,currentBudget,5,4,'root');
