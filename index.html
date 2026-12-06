@@ -2646,7 +2646,7 @@ function ahTelemetryAuditState(snapshot=ahTelemetryState()){
  const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v),count=v=>Number.isInteger(v)&&v>=0;
  if(!s)return {ok:false,errors:['No live game state is available.'],warnings:[],checkedAt:new Date().toISOString()};
  for(const key of ['score','hand','dead','free','decks','cards','effects'])if(!object(s[key]))errors.push('missing-or-invalid:'+key);
- for(const key of ['decks','cards'])for(const p of players)if(!object(s[key]?.[p]))errors.push('missing-or-invalid:'+key+'.'+p);
+ for(const p of players){if(!Array.isArray(s.decks?.[p]))errors.push('missing-or-invalid:decks.'+p);if(!object(s.cards?.[p]))errors.push('missing-or-invalid:cards.'+p);}
  if(!Array.isArray(s.candies))errors.push('missing-or-invalid:candies');
  for(const key of ['score','hand','dead'])for(const p of players)if(!Number.isFinite(Number(s[key]?.[p])))errors.push('missing-or-invalid:'+key+'.'+p);
  if(!players.includes(s.currentPlayer))errors.push('invalid:currentPlayer');
