@@ -7945,6 +7945,62 @@ window.AH_AI_TELEMETRY.selfPlayAuditAnalyzeStored=ahTelemetrySelfPlayAuditAnalyz
 window.AH_AI_TELEMETRY.selfPlayHistory=ahTelemetrySelfPlayHistory;
 window.AH_AI_TELEMETRY.auditConsoleSummary=ahTelemetryAuditConsoleSummary;
 window.AH_AI_TELEMETRY.compareBudgetProfiles=ahTelemetryCompareBudgetProfiles;
+window.AH_AI_TELEMETRY.compareBudgetProfilesBatch=ahTelemetryCompareBudgetProfilesBatch;
+
+/*
+ * Public, safe console entry point for multi-position A-D comparisons.
+ * Each seed creates a deterministic shadow position by playing random legal
+ * actions from a fresh state. No live match state is read or mutated.
+ */
+function ahTelemetryCompareBudgetProfilesBatch(seedPrefix='budget-batch',options={}){
+ const count=Math.max(2,Math.min(40,Number(options.count)||12));
+ const maxNodes=Math.max(1,Math.min(2000,Number(options.maxNodes)||96));
+ const minPlies=Math.max(2,Math.min(24,Number(options.minPlies)||6));
+ const maxPlies=Math.max(minPlies,Math.min(30,Number(options.maxPlies)||10));
+ const profiles=['A','B','C','D'];
+ const samples=[];
+ for(let i=0;i<count;i++){
+  const seed=String(seedPrefix)+'-'+i;
+  const rng=ahTelemetrySelfPlayRng(seed+'-position');
+  let state=ahTelemetrySelfPlayInitialState(seed,{});
+  const targetPlies=minPlies+Math.floor(rng()*(maxPlies-minPlies+1));
+  let applied=0;
+  for(let ply=0;ply<targetPlies;ply++){
+   const actor=state.currentPlayer;
+   const legal=ahTelemetryShadowLegalActions(state,actor)||[];
+   if(!legal.length)break;
+   const action=legal[Math.floor(rng()*legal.length)];
+   const next=ahTelemetryShadowApply(state,action);
+   if(!next)break;
+   state=next;applied++;
+   if(ahTelemetrySelfPlayTerminal(state))break;
+  }
+  const player=state.currentPlayer;
+  const legal=ahTelemetryShadowLegalActions(state,player)||[];
+  const candidates=legal.filter(a=>a.type!=='endTurn');
+  const action=candidates.length?candidates[Math.floor(rng()*candidates.length)]:legal[0];
+  if(!action){samples.push({seed,ok:false,error:'no-legal-action',plies:applied});continue;}
+  const results=profiles.map(profile=>{
+   const r=ahTelemetryRollout(action,player,3,state,{maxNodes,budgetProfile:profile});
+   return {profile,value:r?.value??null,nodes:r?.nodes??null,truncated:!!r?.truncated,stopReason:r?.stopReason??null,turnBudgets:r?.turnBudgets??null};
+  });
+  samples.push({seed,ok:true,plies:applied,player,action:ahTelemetryClone(action),results});
+ }
+ const aggregate=profiles.map(profile=>{
+  const rows=samples.filter(x=>x.ok).map(x=>x.results.find(y=>y.profile===profile)).filter(x=>Number.isFinite(x?.value));
+  const values=rows.map(x=>x.value);
+  const topCount=samples.filter(x=>x.ok&&x.results.filter(y=>Number.isFinite(y.value)).length&&Math.abs(Math.max(...x.results.filter(y=>Number.isFinite(y.value)).map(y=>y.value))-Number(x.results.find(y=>y.profile===profile)?.value))<1e-9).length;
+  return {
+   profile,samples:rows.length,
+   averageValue:values.length?Number((values.reduce((a,b)=>a+b,0)/values.length).toFixed(4)):null,
+   averageNodes:rows.length?Number((rows.reduce((a,b)=>a+Number(b.nodes||0),0)/rows.length).toFixed(2)):null,
+   truncatedRate:rows.length?Number((rows.filter(x=>x.truncated).length/rows.length).toFixed(3)):null,
+   topOrTiedCount:topCount,
+   stopReasons:rows.reduce((o,x)=>(o[x.stopReason||'none']=(o[x.stopReason||'none']||0)+1,o),{})
+  };
+ });
+ return {ok:true,schema:'ai-budget-profile-batch-v1',seedPrefix:String(seedPrefix),count,maxNodes,plyRange:[minPlies,maxPlies],completedSamples:samples.filter(x=>x.ok).length,aggregate,samples};
+}
 
 /*
  * Public, safe console entry point for A-D budget-profile smoke tests.
