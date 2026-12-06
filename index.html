@@ -10800,7 +10800,8 @@ function cpuWinProbability(m,d,jaw=0){
     (sum,row)=>sum+(row.defenderLoss>0?row.probability:0),0
   );
   cpuOddsCache.set(key,value);return value;
-} function cpuCardReady(k){return S.cpuConsider!==false&&canUseCard(CPU,k)&&!cardUnavailable(CPU,k);}
+}
+function cpuCardReady(k){return S.cpuConsider!==false&&canUseCard(CPU,k)&&!cardUnavailable(CPU,k);}
 function cpuCardRationale(key,reason){if(!S.hm)S.hm={att:{},reserve:{}};S.hm.lastCardReason={key,reason,turn:S.turnCount};log(`🧠 ${NAMES[CPU]}：${reason}`,'sys');}
 function cpuChooseCombatPlan(allowCards=true){
  let best=null;const inspire=allowCards&&cpuCardReady('inspire'),jawReady=allowCards&&cpuCardReady('jaw')&&S.jaw!==CPU;
@@ -10861,7 +10862,7 @@ function cpuEvaluateCard(key){
  }else if(key==='sortie'){value=S.candies.some(c=>c.node==='C')&&!(S.antlions||[]).some(x=>S.turnCount-x.castTurn>=1)?Math.min(S.free.B2.B,4)*.45:0;reason='中央の確保に必要な部隊を出撃。';
  }else if(key==='pheromone'){value=turns>=2?Math.min(3,S.hand.B)*.36:0;reason='残り手番で使う援軍を前進配置。';
  }else if(key==='block'){value=!S.shortcutBlock.A&&S.free.Aw.A>0?1.15:0;reason='待機所からの援軍を止める。';
- }else if(key==='showdown'){const m=fieldAnts(CPU),d=fieldAnts(HUMAN);value=battleEV(m,d,0)*.55+cpuWinProbability(m,d)*.3;reason='予想退場数を比較して決戦。';
+ }else if(key==='showdown'){const m=fieldAnts(CPU),d=fieldAnts(HUMAN),swing=m>=d?Math.min(d,m-d):-Math.min(m,d-m);value=swing*.55+(m>d?.3:0);reason='決戦カードの確定退場数を比較。';
  }else if(key==='antlion'){const h=S.free.C.A+S.candies.filter(c=>c.node==='C').reduce((v,c)=>v+c.att.A,0),own=S.free.C.B+S.candies.filter(c=>c.node==='C').reduce((v,c)=>v+c.att.B,0);value=turns>=2&&!S.antlions.length?(h-own)*.3:0;reason='自軍リスクと比較しアリジゴクを設置。';
  }else if(key==='gale'){for(const c of S.candies){if(c.att.A+c.att.B||c.node==='C')continue;const i=CHAIN.indexOf(c.node);value+=(c.type.bomb?-1:1)*(i<=2?0.8:i>=4?-.8:0);}reason='相手側の無人のお菓子を中央へ戻す。';
  }else if(key==='powder'){for(const c of S.candies){if(c.type.bomb){value+=c.att.A>=c.type.need&&CHAIN.indexOf(c.node)>=4?3:0;value-=c.att.B>=c.type.need&&CHAIN.indexOf(c.node)<=2?2:0;continue;}const delta=c.type.pts-2;if(c.att.A>=c.type.need&&!c.att.B)value+=delta*.55;if(c.att.B>=c.type.need&&!c.att.A)value-=delta*.7;}reason='相手の高得点運搬を弱める。';
