@@ -4465,6 +4465,8 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
   const stageStartedAt=Date.now();
   stage.calls++;
   const completed=[];
+  const nodesAtStart=nodes;
+  let localStopReason=null,localStopDetail=null;
   let frontier=[{state:startState,seq:[],value:turnPlanScore(startState,turnActor,startState)}];
   stage.maxFrontier=Math.max(stage.maxFrontier,frontier.length);
   let expansions=0;
@@ -4511,7 +4513,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
     nodes,
     maxNodes,
     expansions,
-    completedPlans,
+    completedPlans:completed.length,
     frontierRemaining:frontier.length,
     completedCandidates:rankedCompleted.length,
     bestFirstAction:leader?.seq?.[0]?actionKey(leader.seq[0]):null,
@@ -4560,16 +4562,18 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
         if(expansions>=stageBudget){
          if(options?.detailedTrace&&stage.prunedSamples.stageBudget.length<8)stage.prunedSamples.stageBudget.push({depth:depth+1,actor:turnActor,action:ahTelemetryClone(a),prefix:ahTelemetryClone(item.seq.slice(-3))});
          truncated=true;
-         stopReason=stopReason||'turn-plan-budget';
-         stopDetail=stopDetail||{stage:'expand-action',turnStage:stageName,reason:'stage-budget',depth,expansions,maxNodes,stageBudget};
+         localStopReason=localStopReason||'turn-plan-budget';
+         localStopDetail=localStopDetail||{stage:'expand-action',turnStage:stageName,reason:'stage-budget',depth,expansions,maxNodes,stageBudget};
          break;
         }
         if(nodes>=maxNodes){
          if(options?.detailedTrace&&stage.prunedSamples.globalCap.length<8)stage.prunedSamples.globalCap.push({depth:depth+1,actor:turnActor,action:ahTelemetryClone(a),prefix:ahTelemetryClone(item.seq.slice(-3))});
          truncated=true;
-         stopReason='global-node-cap';
-         stopDetail={stage:'expand-action',turnStage:stageName,reason:'node-cap',depth,expansions,nodes,maxNodes,stageBudget,
+         localStopReason='global-node-cap';
+         localStopDetail={stage:'expand-action',turnStage:stageName,reason:'node-cap',depth,expansions,nodes,maxNodes,stageBudget,
           nodeCapDiagnostic:nodeCapDiagnostic(depth)};
+         stopReason='global-node-cap';
+         stopDetail=localStopDetail;
          break;
         }
         expansions++;nodes++;stage.expandedNodes++;
@@ -4618,8 +4622,8 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
       previousStablePlanKey=leaderKey;previousStablePlanValue=Number(leader.value);
       previousStablePlanLeader=leader;previousStablePlanMargin=Number.isFinite(margin)?margin:null;
       if(stablePlanDepths>=2 || (pilotAssist&&stablePlanDepths>=1)){
-       earlyStopUsed=true;stopReason='turn-plan-converged';
-       stopDetail={stage:'depth-convergence',reason:'strategic-stability',depth,expansions,nodes,maxNodes,frontierRemaining:frontier.length,completedPlans,
+       earlyStopUsed=true;localStopReason='turn-plan-converged';
+       localStopDetail={stage:'depth-convergence',reason:'strategic-stability',depth,expansions,nodes,maxNodes,frontierRemaining:frontier.length,completedPlans,
         margin:Number((Number.isFinite(margin)?margin:0).toFixed(4)),earlyStopMargin:Number(earlyStopMargin.toFixed(4)),
         convergenceScore:conv.score,convergenceThreshold:conv.threshold,convergencePressure:conv.pressure,convergenceDanger:conv.danger,
         firstActionStable:conv.firstActionStable,marginStable:conv.marginStable,valueStable:conv.valueStable,
@@ -4646,29 +4650,26 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
     }
   }
   completed.sort((a,b)=>b.value-a.value);
-  if(!stopReason){
-   if(truncated){
-    stopReason='budget-exhausted';
-    stopDetail=stopDetail||{stage:'finalize',reason:'truncated-without-detail',nodes,maxNodes,frontierRemaining:frontier.length,completedPlans};
-   }else if(frontier.length===0){
-    stopReason=completed.length?'search-exhausted-after-completion':'search-exhausted';
-    stopDetail={stage:'finalize',reason:stopReason,nodes,maxNodes,frontierRemaining:0,completedPlans};
+  if(!localStopReason){
+   if(frontier.length===0){
+    localStopReason=completed.length?'search-exhausted-after-completion':'search-exhausted';
+    localStopDetail={stage:'finalize',reason:localStopReason,nodesUsed:nodes-nodesAtStart,maxNodes,frontierRemaining:0,completedPlans:completed.length};
    }else if(completed.length){
-    stopReason='depth-limit-after-completion';
-    stopDetail={stage:'finalize',reason:'depth-limit',nodes,maxNodes,frontierRemaining:frontier.length,completedPlans};
+    localStopReason='depth-limit-after-completion';
+    localStopDetail={stage:'finalize',reason:'depth-limit',nodesUsed:nodes-nodesAtStart,maxNodes,frontierRemaining:frontier.length,completedPlans:completed.length};
    }else{
-    stopReason='depth-limit';
-    stopDetail={stage:'finalize',reason:'depth-limit',nodes,maxNodes,frontierRemaining:frontier.length,completedPlans};
+    localStopReason='depth-limit';
+    localStopDetail={stage:'finalize',reason:'depth-limit',nodesUsed:nodes-nodesAtStart,maxNodes,frontierRemaining:frontier.length,completedPlans:completed.length};
    }
   }
-  if(stopReason==='turn-plan-budget')stage.stageBudgetStops++;
-  if(stopReason==='global-node-cap')stage.globalCapStops++;
+  if(localStopReason==='turn-plan-budget')stage.stageBudgetStops++;
+  if(localStopReason==='global-node-cap')stage.globalCapStops++;
   stage.completedPlans+=completedPlans;
   stage.elapsedMs+=Math.max(0,Date.now()-stageStartedAt);
   const result=completed.slice(0,beamWidth);
   result.earlyStopUsed=earlyStopUsed;
   result.earlyStopMargin=Number(earlyStopMargin.toFixed(4));
-  result.searchAudit={stopReason,stopDetail:ahTelemetryClone(stopDetail),nodesUsed:nodes,stageBudget,maxNodes,frontierRemaining:frontier.length,completedPlans,partialPlanAvailable:!completed.length&&frontier.length>0};
+  result.searchAudit={stopReason:localStopReason,stopDetail:ahTelemetryClone(localStopDetail),nodesUsed:nodes-nodesAtStart,stageBudget,maxNodes,frontierRemaining:frontier.length,completedPlans:completed.length,totalCompletedPlans:completedPlans,partialPlanAvailable:!completed.length&&frontier.length>0};
   return result;
  };
 
