@@ -9464,21 +9464,99 @@ function cpuTarget(){
   if(!T){T=cpuPickTarget();S.cpuTarget=T?T.id:null;}
   return T;
 }
-function battleEV(m,d,jaw){
-  // 攻撃側m匹 vs 防御側d匹。戻り値＝（相手の退場数 − 自分の退場数）の期待値。
-  // アゴ強化は最初の1投だけ有効（引き分けの振り直しは強化なし）。
-  const run=(j,E0)=>{
-    let tot=0,cnt=0;
-    for(let a=1;a<=6;a++)for(let b=1;b<=6;b++){
-      const va=a+m+j,vb=b+d;
-      if(va===vb){if(E0!==null){tot+=E0;cnt++;}continue;}
-      const diff=Math.abs(va-vb);
-      tot+=va<vb?-Math.min(diff,m):Math.min(diff,d);cnt++;
+/*
+ * Physics-based Ant Battle probability model.
+ *
+ * The live CPU battle uses two independent player throws. Reuse the exact
+ * gesture and face functions, sampling deterministic synthetic event IDs to
+ * estimate each player's neutral face distribution. The human throw prior is
+ * intentionally neutral (same angle/power/timing envelope as the CPU); actual
+ * human gesture history can replace this prior once telemetry is sufficient.
+ *
+ * Ties on the opening throw are resolved by a fresh throw with no Jaw bonus.
+ * The returned branches contain integer casualties only.
+ */
+const ahBattleFaceDistributionCache=new Map();
+const ahBattleOutcomeCache=new Map();
+function ahBattleNeutralFaceDistribution(){
+  const cached=ahBattleFaceDistributionCache.get('physics-neutral-v1');
+  if(cached)return cached;
+  const samples=512,counts={A:Array(6).fill(0),B:Array(6).fill(0)};
+  for(let i=0;i<samples;i++){
+    const state={fx:{eventId:'ah-battle-probability-v1:'+i},index:0};
+    for(const player of ['A','B']){
+      const gesture=cpuThrowGesture(state,player);
+      const face=physicsDiceFace(state,player,gesture.x,gesture.y,gesture.duration);
+      counts[player][face-1]++;
     }
-    return cnt?tot/cnt:0;
+  }
+  const result={};
+  for(const player of ['A','B'])result[player]=counts[player].map(n=>n/samples);
+  ahBattleFaceDistributionCache.set('physics-neutral-v1',result);
+  return result;
+}
+function ahBattlePairOutcome(m,d,jaw,ra,rd){
+  const attackTotal=ra+m+jaw,defendTotal=rd+d;
+  if(attackTotal===defendTotal)return null;
+  const attackerWins=attackTotal>defendTotal;
+  const difference=Math.abs(attackTotal-defendTotal);
+  const casualties=Math.min(difference,attackerWins?d:m);
+  return {
+    attackerLoss:attackerWins?0:casualties,
+    defenderLoss:attackerWins?casualties:0,
+    attackerWins
   };
-  const E0=run(0,null);
-  return jaw?run(jaw,E0):E0;
+}
+function ahBattlePairDistribution(m,d,jaw,faces){
+  const rows=[];
+  let ties=0;
+  for(let ra=1;ra<=6;ra++)for(let rd=1;rd<=6;rd++){
+    const probability=faces.A[ra-1]*faces.B[rd-1];
+    if(probability<=0)continue;
+    const outcome=ahBattlePairOutcome(m,d,jaw,ra,rd);
+    if(!outcome){ties+=probability;continue;}
+    rows.push({...outcome,probability});
+  }
+  return {rows,ties};
+}
+function ahBattleOutcomeDistribution(m,d,jaw=0){
+  m=Math.max(0,Math.floor(Number(m)||0));
+  d=Math.max(0,Math.floor(Number(d)||0));
+  jaw=Math.max(0,Number(jaw)||0);
+  if(m<=0||d<=0)return [];
+  const key=m+':'+d+':'+jaw;
+  const cached=ahBattleOutcomeCache.get(key);
+  if(cached)return cached;
+  const faces=ahBattleNeutralFaceDistribution();
+  const reroll=ahBattlePairDistribution(m,d,0,faces);
+  const rerollMass=Math.max(0,1-reroll.ties);
+  const rerollRows=rerollMass>1e-12
+    ?reroll.rows.map(row=>({...row,probability:row.probability/rerollMass}))
+    :[];
+  const first=ahBattlePairDistribution(m,d,jaw,faces);
+  const combined=new Map();
+  const add=(row,weight)=>{
+    if(weight<=0)return;
+    const k=row.attackerLoss+':'+row.defenderLoss;
+    const old=combined.get(k)||{attackerLoss:row.attackerLoss,defenderLoss:row.defenderLoss,attackerWins:row.attackerWins,probability:0};
+    old.probability+=weight;
+    combined.set(k,old);
+  };
+  for(const row of first.rows)add(row,row.probability);
+  if(first.ties>0){
+    for(const row of rerollRows)add(row,first.ties*row.probability);
+  }
+  let result=[...combined.values()];
+  const total=result.reduce((sum,row)=>sum+row.probability,0);
+  if(total>0)result=result.map(row=>({...row,probability:row.probability/total}));
+  ahBattleOutcomeCache.set(key,result);
+  return result;
+}
+function battleEV(m,d,jaw){
+  // Expected opponent casualties minus own casualties; each branch has integer losses.
+  return ahBattleOutcomeDistribution(m,d,jaw).reduce(
+    (sum,row)=>sum+(row.defenderLoss-row.attackerLoss)*row.probability,0
+  );
 }
 function veryHardWasUnloaded(id){
   return level==='veryhard' && !!(S.hm && S.hm.unloaded && S.hm.unloaded[id]);
@@ -10713,14 +10791,14 @@ document.addEventListener('ah-language-change',()=>{if(S&&S.started)render();if(
 
 const cpuOddsCache=new Map();
 function cpuWinProbability(m,d,jaw=0){
- if(m<=0||d<=0)return 0;const key=`${m}:${d}:${jaw}`;if(cpuOddsCache.has(key))return cpuOddsCache.get(key);
- let w=0,t=0;
- for(let a=1;a<=6;a++)for(let b=1;b<=6;b++){const va=a+m,vb=b+d;if(va>vb)w++;else if(va===vb)t++;}
- const base=w/(36-t);let value=base;
- if(jaw){w=0;t=0;for(let a=1;a<=6;a++)for(let b=1;b<=6;b++){const va=a+m+jaw,vb=b+d;if(va>vb)w++;else if(va===vb)t++;}value=w/36+t/36*base;}
- cpuOddsCache.set(key,value);return value;
-}
-function cpuCardReady(k){return S.cpuConsider!==false&&canUseCard(CPU,k)&&!cardUnavailable(CPU,k);}
+  if(m<=0||d<=0)return 0;
+  const key=`${m}:${d}:${jaw}`;
+  if(cpuOddsCache.has(key))return cpuOddsCache.get(key);
+  const value=ahBattleOutcomeDistribution(m,d,jaw).reduce(
+    (sum,row)=>sum+(row.defenderLoss>0?row.probability:0),0
+  );
+  cpuOddsCache.set(key,value);return value;
+} function cpuCardReady(k){return S.cpuConsider!==false&&canUseCard(CPU,k)&&!cardUnavailable(CPU,k);}
 function cpuCardRationale(key,reason){if(!S.hm)S.hm={att:{},reserve:{}};S.hm.lastCardReason={key,reason,turn:S.turnCount};log(`🧠 ${NAMES[CPU]}：${reason}`,'sys');}
 function cpuChooseCombatPlan(allowCards=true){
  let best=null;const inspire=allowCards&&cpuCardReady('inspire'),jawReady=allowCards&&cpuCardReady('jaw')&&S.jaw!==CPU;
