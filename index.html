@@ -9483,7 +9483,9 @@ function ahBattleNeutralFaceDistribution(){
   if(cached)return cached;
   const samples=4096,counts={A:Array(6).fill(0),B:Array(6).fill(0)};
   for(let i=0;i<samples;i++){
-    const state={fx:{eventId:'ah-battle-probability-v1:'+i},index:0};
+    const seedRng=seededDiceRandom('ah-battle-event-sampler-v1:'+i);
+    const eventId='ah-battle-probability-v1:'+Array.from({length:4},()=>Math.floor(seedRng()*4294967296).toString(16)).join('');
+    const state={fx:{eventId},index:0};
     for(const player of ['A','B']){
       const gesture=cpuThrowGesture(state,player);
       const face=physicsDiceFace(state,player,gesture.x,gesture.y,gesture.duration);
