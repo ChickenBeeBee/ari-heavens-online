@@ -4566,6 +4566,7 @@ function ahTelemetryRollout(action,actor,maxDepth=3,rootState=null,options={}){
          localStopReason=localStopReason||'turn-plan-budget';
          const quotaReached=stage.expandedNodes>=stageQuota;
          localStopDetail=localStopDetail||{stage:'expand-action',turnStage:stageName,reason:quotaReached?'stage-quota':'stage-budget',depth,expansions,nodesUsed:nodes-nodesAtStart,maxNodes,stageBudget,stageQuota:Number.isFinite(stageQuota)?stageQuota:null,stageExpanded:stage.expandedNodes};
+         if(quotaReached){stopReason=stopReason||'stage-quota';stopDetail=stopDetail||ahTelemetryClone(localStopDetail);}
          break;
         }
         if(nodes>=maxNodes){
