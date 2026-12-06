@@ -3017,7 +3017,7 @@ function ahTelemetryShadowLegalActions(state,player){
  for(const c of s.candies||[]){
   if((c.attached?.[p]||0)>0)push('detachAnt',{candyId:c.id});
   if((s.free?.[c.node]?.[p]||0)>0)push('attachAnt',{candyId:c.id});
-  if((c.attached?.[p]||0)>0&&(c.attached?.[q]||0)>0)push('startBattle',{candyId:c.id});
+  if((c.attached?.[p]||0)>0&&(c.attached?.[q]||0)>0)push('startBattle',{candyId:c.id,trigger:'candyPanel'});
  }
  if(!s.cardUsed&&!s.typhoonLocked?.[p]){
   for(const k of s.decks?.[p]||[]){
