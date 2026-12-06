@@ -11510,14 +11510,20 @@ function purposeLabel(type){
  return ({attachAnt:'運搬・輸送効率・バトル準備・妨害',detachAnt:'運搬・輸送効率・妨害',moveAnt:'位置取り・運搬・妨害',carryCandy:'得点運搬',placeAnt:'位置取り',useCard:'干渉・妨害・運搬・バトル準備',endTurn:'—'})[type]||'—';
 }
 function sig(a){return a?.signature||ahTelemetryActionSignature(a||{});}
+let latestAuditPayload=null;
+function auditExportText(){return JSON.stringify(latestAuditPayload||{schema:'ah-audit-export-v1',runs:[]},null,2);}
+async function copyAuditExport(){const value=auditExportText();try{await navigator.clipboard.writeText(value);}catch(_){const t=document.createElement('textarea');t.value=value;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.select();try{document.execCommand('copy');}finally{t.remove();}}const b=document.getElementById('ahAuditCopy');if(b){const old=b.textContent;b.textContent='コピーしました';setTimeout(()=>b.textContent=old,1600);}}
+function downloadAuditExport(){const blob=new Blob([auditExportText()],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ari-heavens-ai-audit-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function ensure(){
  let o=document.getElementById('ahAuditOverlay');if(o)return o;
  o=document.createElement('div');o.id='ahAuditOverlay';o.className='ah-audit-overlay';
- o.innerHTML='<div class="ah-audit-panel"><div class="ah-audit-head"><div><h2>🔎 AI Audit</h2><div class="ah-audit-sub">怪しい判断だけを抽出します。AI本体は変更しません。</div></div><button id="ahAuditClose">閉じる</button></div><div class="ah-audit-run">対局数 <input id="ahAuditGames" type="number" min="1" max="200" value="50"><button id="ahAuditRun">監査を実行</button><button id="ahAuditStored">保存済みを分析</button></div><div id="ahAuditProgress" class="ah-audit-progress"><div id="ahAuditProgressTitle" class="ah-audit-progress-title"></div><div id="ahAuditProgressLine" class="ah-audit-progress-line"></div><div class="ah-audit-progress-bar"><div id="ahAuditProgressFill" class="ah-audit-progress-fill"></div></div></div><div id="ahAuditSummary"></div><div id="ahAuditFindings" class="ah-audit-findings"></div></div>';
+ o.innerHTML='<div class="ah-audit-panel"><div class="ah-audit-head"><div><h2>🔎 AI Audit</h2><div class="ah-audit-sub">怪しい判断だけを抽出します。AI本体は変更しません。</div></div><button id="ahAuditClose">閉じる</button></div><div class="ah-audit-run">対局数 <input id="ahAuditGames" type="number" min="1" max="200" value="50"><button id="ahAuditRun">監査を実行</button><button id="ahAuditStored">保存済みを分析</button><button id="ahAuditCopy">全データをコピー</button><button id="ahAuditDownload">JSON保存</button></div><div id="ahAuditProgress" class="ah-audit-progress"><div id="ahAuditProgressTitle" class="ah-audit-progress-title"></div><div id="ahAuditProgressLine" class="ah-audit-progress-line"></div><div class="ah-audit-progress-bar"><div id="ahAuditProgressFill" class="ah-audit-progress-fill"></div></div></div><div id="ahAuditSummary"></div><div id="ahAuditFindings" class="ah-audit-findings"></div></div>';
  document.body.appendChild(o);
  o.querySelector('#ahAuditClose').onclick=()=>o.classList.remove('open');
  o.querySelector('#ahAuditRun').onclick=()=>run(Number(o.querySelector('#ahAuditGames').value)||50);
  o.querySelector('#ahAuditStored').onclick=()=>{const runs=[];for(const batch of ahTelemetrySelfPlayAuditHistory())for(const run of batch?.runs||[])runs.push(run);render(ahTelemetryAuditAggregate(runs),runs);};
+ o.querySelector('#ahAuditCopy').onclick=copyAuditExport;
+ o.querySelector('#ahAuditDownload').onclick=downloadAuditExport;
  return o;
 }
 function open(){const o=ensure();o.classList.add('open');return o;}
@@ -11575,6 +11581,7 @@ function findings(runs){
  return a.sort((a,b)=>b.score-a.score);
 }
 function render(analysis,runs){
+ latestAuditPayload={schema:'ari-heavens-ai-audit-export-v1',exportedAt:new Date().toISOString(),analysis:analysis||{},runs:runs||[]};
  const o=open(),a=findings(runs||[]),r=analysis||{};
  o.querySelector('#ahAuditSummary').innerHTML='<div class="ah-audit-grid"><div class="ah-audit-stat"><b>'+esc(r.runs||0)+'</b><span>対局</span></div><div class="ah-audit-stat"><b>'+esc(r.steps||0)+'</b><span>判断</span></div><div class="ah-audit-stat"><b>'+esc(a.filter(x=>x.severity==='high').length)+'</b><span>🔴 要調査</span></div><div class="ah-audit-stat"><b>'+esc(a.filter(x=>x.severity==='medium').length)+'</b><span>🟠 注意</span></div></div>'+
   '<div class="ah-audit-section"><h3>Strategic Plan / Action Evaluation</h3><div class="ah-audit-note">行動が何を改善・悪化させたかを監査します。現時点ではAIの選択重みは変更しません。</div><table class="ah-audit-table"><tr><th>行動</th><th>N</th><th>Trunc</th><th>Purpose</th><th>Reconfig</th><th>Future</th><th>Option</th><th>Danger Avoided</th><th>Strategic Δ</th><th>Threat Before</th><th>Threat After</th><th>Threat ↓</th><th>Opp Disrupt</th><th>Plan Δ</th><th>Switch Gain</th><th>Switch Cost</th><th>Churn</th><th>Final</th></tr>'+Object.entries(r.actions||{}).map(([k,v])=>'<tr><td>'+esc(actionLabel(k))+'</td><td>'+esc(v.evaluationSamples??0)+'</td><td>'+pct(v.evaluationTruncatedRate)+'</td><td>'+fmt(v.avgImmediatePurpose)+'</td><td>'+fmt(v.avgReconfiguration)+'</td><td>'+fmt(v.avgFutureOpportunity)+'</td><td>'+fmt(v.avgOptionValue)+'</td><td>'+fmt(v.avgDangerAvoided)+'</td><td>'+fmt(v.avgStrategicVectorDelta)+'</td><td>'+fmt(v.avgOpponentThreatBefore)+'</td><td>'+fmt(v.avgOpponentThreatAfter)+'</td><td>'+fmt(v.avgOpponentThreatReduction??v.avgDangerAvoided)+'</td><td>'+fmt(v.avgOpponentPlanDisruption)+'</td><td>'+fmt(v.avgPlanProgress)+'</td><td>'+fmt(v.avgPlanSwitchGain)+'</td><td>'+fmt(v.avgPlanSwitchCost)+'</td><td>'+fmt(v.avgPlanChurn)+'</td><td>'+fmt(v.avgFinalStrategicEstimate)+'</td></tr>').join('')+'</table></div>'+
