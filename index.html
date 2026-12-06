@@ -2635,7 +2635,28 @@ let AH_AI_TELEMETRY=null,AH_AI_TELEMETRY_ENABLED=true;
 function ahTelemetryClone(v){try{return JSON.parse(JSON.stringify(v));}catch(_){return null;}}
 function ahTelemetryState(){
  if(!S)return null;
- return {gid:S.gid,turn:S.turnCount,round:Math.ceil((S.turnCount||1)/2),currentPlayer:typeof cur==='function'?cur():null,first:S.first,actions:S.actions,cardUsed:!!S.cardUsed,score:ahTelemetryClone(S.score||{}),hand:ahTelemetryClone(S.hand||{}),dead:ahTelemetryClone(S.dead||{}),free:ahTelemetryClone(S.free||{}),candies:ahTelemetryClone((S.candies||[]).map(c=>({id:c.id,node:c.node,type:c.type?.name||null,points:c.type?.pts||0,need:c.type?.need||0,bomb:!!c.type?.bomb,attached:{A:c.att?.A||0,B:c.att?.B||0}}))),decks:ahTelemetryClone(S.decks||{}),cards:ahTelemetryClone(S.cards||{}),effects:ahTelemetryClone({jaw:S.jaw,inspire:S.inspire,heaven:S.heaven,rainSelect:S.rainSelect,shortcutBlock:S.shortcutBlock,antlions:S.antlions,squalls:S.squalls,typhoon:S.typhoon,strongPheromone:S.strongPheromone,weatherEvents:S.weatherEvents}),result:ahTelemetryClone(S.result||null)};
+ return {gid:S.gid,turn:S.turnCount,round:Math.ceil((S.turnCount||1)/2),currentPlayer:typeof cur==='function'?cur():null,first:S.first,actions:S.actions,cardUsed:!!S.cardUsed,score:ahTelemetryClone(S.score||{}),hand:ahTelemetryClone(S.hand||{}),dead:ahTelemetryClone(S.dead||{}),free:ahTelemetryClone(S.free||{}),candies:ahTelemetryClone((S.candies||[]).map(c=>({id:c.id,node:c.node,type:c.type?.name||null,points:c.type?.pts||0,need:c.type?.need||0,bomb:!!c.type?.bomb,attached:{A:c.att?.A||0,B:c.att?.B||0}}))),decks:ahTelemetryClone(S.decks||{}),cards:ahTelemetryClone(S.cards||{}),cardUsedThisTurn:!!S.cardUsed,shortcutBlock:ahTelemetryClone(S.shortcutBlock||{A:0,B:0}),typhoonLocked:ahTelemetryClone(S.typhoonLocked||{A:false,B:false}),effects:ahTelemetryClone({jaw:S.jaw,inspire:S.inspire,heaven:S.heaven,rainSelect:S.rainSelect,shortcutBlock:S.shortcutBlock,antlions:S.antlions,squalls:S.squalls,typhoon:S.typhoon,typhoonLocked:S.typhoonLocked,strongPheromone:S.strongPheromone,weatherEvents:S.weatherEvents}),result:ahTelemetryClone(S.result||null)};
+}
+function ahTelemetrySnapshotToShadowState(snapshot){
+ const x=snapshot||{},effects=ahTelemetryClone(x.effects||{});
+ return {gid:x.gid,turn:Number(x.turn||0),round:Number(x.round||0),currentPlayer:x.currentPlayer,first:x.first,actions:Number(x.actions||0),cardUsed:!!x.cardUsed,cardUsedThisTurn:!!x.cardUsedThisTurn,score:ahTelemetryClone(x.score||{}),hand:ahTelemetryClone(x.hand||{}),dead:ahTelemetryClone(x.dead||{}),free:ahTelemetryClone(x.free||{}),candies:(x.candies||[]).map(c=>({id:c.id,node:c.node,points:Number(c.points||0),need:Number(c.need||0),bomb:!!c.bomb,attached:ahTelemetryClone(c.attached||{A:0,B:0})})),decks:ahTelemetryClone(x.decks||{}),cards:ahTelemetryClone(x.cards||{}),shortcutBlock:ahTelemetryClone(x.shortcutBlock||effects.shortcutBlock||{A:0,B:0}),typhoonLocked:ahTelemetryClone(x.typhoonLocked||effects.typhoonLocked||{A:false,B:false}),rainSelect:ahTelemetryClone(effects.rainSelect||null),effects,result:ahTelemetryClone(x.result||null)};
+}
+function ahTelemetryAuditState(snapshot=ahTelemetryState()){
+ const s=snapshot,errors=[],warnings=[],players=['A','B'],nodes=[...CHAIN,'Aw','Bw'];
+ const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v),count=v=>Number.isInteger(v)&&v>=0;
+ if(!s)return {ok:false,errors:['No live game state is available.'],warnings:[],checkedAt:new Date().toISOString()};
+ for(const key of ['score','hand','dead','free','decks','cards','effects'])if(!object(s[key]))errors.push('missing-or-invalid:'+key);
+ for(const key of ['score','hand','dead','decks','cards'])for(const p of players)if(!object(s[key]?.[p]))errors.push('missing-or-invalid:'+key+'.'+p);
+ for(const key of ['score','hand','dead'])for(const p of players)if(!Number.isFinite(Number(s[key]?.[p])))errors.push('missing-or-invalid:'+key+'.'+p);
+ if(!players.includes(s.currentPlayer))errors.push('invalid:currentPlayer');
+ if(!Number.isInteger(s.turn)||s.turn<1)errors.push('invalid:turn');
+ if(!Number.isInteger(s.actions)||s.actions<0)errors.push('invalid:actions');
+ for(const n of nodes){if(!object(s.free?.[n]))errors.push('missing:free.'+n);else for(const p of players)if(!count(s.free[n][p]))errors.push('invalid:free.'+n+'.'+p);}
+ const ids=new Set();
+ for(let i=0;i<(s.candies||[]).length;i++){const c=s.candies[i],prefix='candies['+i+'].';if(c.id===undefined||ids.has(String(c.id)))errors.push('missing-or-duplicate:'+prefix+'id');else ids.add(String(c.id));if(!nodes.includes(c.node))errors.push('invalid:'+prefix+'node');for(const k of ['points','need'])if(!Number.isFinite(Number(c[k]))||Number(c[k])<0)errors.push('invalid:'+prefix+k);for(const p of players)if(!count(c.attached?.[p]))errors.push('invalid:'+prefix+'attached.'+p);}
+ if(!object(s.shortcutBlock))warnings.push('missing:shortcutBlock (shadow fallback will be used)');
+ if(!object(s.typhoonLocked))warnings.push('missing:typhoonLocked (shadow fallback will be used)');
+ return {ok:errors.length===0,errors,warnings,summary:{turn:s.turn,currentPlayer:s.currentPlayer,freeNodes:Object.keys(s.free||{}).length,candies:(s.candies||[]).length},checkedAt:new Date().toISOString()};
 }
 /*
  * Canonical legal-action generator.
@@ -6182,7 +6203,17 @@ function ahTelemetryPredictionCalibration(){
 function ahTelemetryFinish(winner,reason){if(!AH_AI_TELEMETRY)return;ahTelemetryUpdateFuture(true);ahTelemetryRecord('matchEnd',{actor:'system',action:{type:'matchEnd',winner,reason},immediate:{winner,reason,score:ahTelemetryClone(S?.score||{}),alive:{A:alive('A'),B:alive('B')}}});AH_AI_TELEMETRY.finishedAt=new Date().toISOString();AH_AI_TELEMETRY.outcome={winner,reason,score:ahTelemetryClone(S?.score||{}),alive:{A:alive('A'),B:alive('B')}};try{const old=JSON.parse(localStorage.getItem(AH_AI_TELEMETRY_STORAGE)||'[]');old.push(ahTelemetryClone(AH_AI_TELEMETRY));while(old.length>AH_AI_TELEMETRY_MAX_MATCHES)old.shift();localStorage.setItem(AH_AI_TELEMETRY_STORAGE,JSON.stringify(old));}catch(_){}}
 function ahTelemetryExport(){try{return JSON.stringify({schema:AH_AI_TELEMETRY_SCHEMA,exportedAt:new Date().toISOString(),current:AH_AI_TELEMETRY,history:JSON.parse(localStorage.getItem(AH_AI_TELEMETRY_STORAGE)||'[]')},null,2);}catch(_){return JSON.stringify({schema:AH_AI_TELEMETRY_SCHEMA,current:AH_AI_TELEMETRY},null,2);}}
 window.__AH_AI_BOOT.stage='telemetry-api-building';
-window.AH_AI_TELEMETRY={get current(){return ahTelemetryClone(AH_AI_TELEMETRY);},getLegalActions:()=>ahTelemetryClone(getLegalActions(cur())),export:ahTelemetryExport,calibration:ahTelemetryPredictionCalibration,selfPlayAuditBatch:ahTelemetrySelfPlayAuditBatch,selfPlayAuditAnalyzeStored:ahTelemetrySelfPlayAuditAnalyzeStored,selfPlayAuditHistory:ahTelemetrySelfPlayAuditHistory,clearHistory(){try{localStorage.removeItem(AH_AI_TELEMETRY_STORAGE);localStorage.removeItem(AH_AI_AUDIT_STORAGE);localStorage.removeItem(AH_AI_SELFPLAY_STORAGE);}catch(_){ }},setEnabled(v){AH_AI_TELEMETRY_ENABLED=!!v;return AH_AI_TELEMETRY_ENABLED;}};
+function ahTelemetryStableActionKey(action){const sort=v=>Array.isArray(v)?v.map(sort):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sort(v[k])])):v;return JSON.stringify(sort(action));}
+function ahTelemetryAuditLegalActionParity(){
+ if(!S||!S.started||S.over)return {ok:false,reason:'No active match.',liveCount:0,shadowCount:0,missingInShadow:[],extraInShadow:[]};
+ const snapshot=ahTelemetryState(),stateAudit=ahTelemetryAuditState(snapshot),p=snapshot.currentPlayer;
+ if(!stateAudit.ok)return {ok:false,reason:'Live snapshot failed integrity checks.',stateAudit,liveCount:0,shadowCount:0,missingInShadow:[],extraInShadow:[]};
+ const live=getLegalActions(p)||[],shadow=ahTelemetryShadowLegalActions(ahTelemetrySnapshotToShadowState(snapshot),p)||[];
+ const liveMap=new Map(live.map(a=>[ahTelemetryStableActionKey(a),a])),shadowMap=new Map(shadow.map(a=>[ahTelemetryStableActionKey(a),a]));
+ const missing=[...liveMap].filter(([k])=>!shadowMap.has(k)).map(([,a])=>a),extra=[...shadowMap].filter(([k])=>!liveMap.has(k)).map(([,a])=>a);
+ return {ok:missing.length===0&&extra.length===0,player:p,turn:snapshot.turn,stateAudit,liveCount:live.length,shadowCount:shadow.length,matchedCount:live.length-missing.length,missingInShadow:missing,extraInShadow:extra,checkedAt:new Date().toISOString()};
+}
+window.AH_AI_TELEMETRY={get current(){return ahTelemetryClone(AH_AI_TELEMETRY);},getLegalActions:()=>ahTelemetryClone(getLegalActions(cur())),auditState:()=>ahTelemetryAuditState(),auditLegalActionParity:()=>ahTelemetryAuditLegalActionParity(),export:ahTelemetryExport,calibration:ahTelemetryPredictionCalibration,selfPlayAuditBatch:ahTelemetrySelfPlayAuditBatch,selfPlayAuditAnalyzeStored:ahTelemetrySelfPlayAuditAnalyzeStored,selfPlayAuditHistory:ahTelemetrySelfPlayAuditHistory,clearHistory(){try{localStorage.removeItem(AH_AI_TELEMETRY_STORAGE);localStorage.removeItem(AH_AI_AUDIT_STORAGE);localStorage.removeItem(AH_AI_SELFPLAY_STORAGE);}catch(_){ }},setEnabled(v){AH_AI_TELEMETRY_ENABLED=!!v;return AH_AI_TELEMETRY_ENABLED;}};
 /*
  * CPU self-play lab.
  * This is deliberately shadow-state based: it never touches the visible board,
