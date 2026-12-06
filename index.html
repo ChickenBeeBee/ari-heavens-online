@@ -9481,7 +9481,7 @@ const ahBattleOutcomeCache=new Map();
 function ahBattleNeutralFaceDistribution(){
   const cached=ahBattleFaceDistributionCache.get('physics-neutral-v1');
   if(cached)return cached;
-  const samples=512,counts={A:Array(6).fill(0),B:Array(6).fill(0)};
+  const samples=4096,counts={A:Array(6).fill(0),B:Array(6).fill(0)};
   for(let i=0;i<samples;i++){
     const state={fx:{eventId:'ah-battle-probability-v1:'+i},index:0};
     for(const player of ['A','B']){
