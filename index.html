@@ -2826,19 +2826,38 @@ function ahTelemetryDiagnostic(stage,details={}){
   return false;
  }
 }
-function ahTelemetryPrintDiagnostics(){
+function ahTelemetryGetDiagnosticMatch(){
  let history=[];try{history=JSON.parse(localStorage.getItem(AH_AI_TELEMETRY_STORAGE)||'[]');}catch(_){}
  const current=AH_AI_TELEMETRY?ahTelemetryClone(AH_AI_TELEMETRY):null;
  const matches=[...history,...(current&&!history.some(m=>m.matchId===current.matchId)?[current]:[])];
- const latest=matches[matches.length-1]||null,events=latest?.events||[];
- const rows=events.map(e=>({seq:e.seq,time:e.time,turn:e.turn,round:e.round,type:e.type,actor:e.actor,action:e.action?.type,detail:e.action?.stage||e.action?.card||e.action?.candyId||'',result:e.immediate?.result||e.immediate?.stage||'',error:e.immediate?.error||e.immediate?.details?.error||''}));
- console.groupCollapsed('[アリヘブンズ] 診断ログ',latest?.matchId||'no match','events='+events.length);
- console.log('対戦概要',latest?{matchId:latest.matchId,startedAt:latest.startedAt,finishedAt:latest.finishedAt,mode:latest.mode,level:latest.level,deck:latest.deck,outcome:latest.outcome}:null);
- console.table(rows);
- console.log('イベント詳細（状態スナップショット・候補評価・バトル結果を含む）',events);
- console.log('診断ログJSON',JSON.stringify({schema:'ah-diagnostics-v1',matches:latest?[latest]:[]},null,2));
- console.groupEnd();
- return {matchId:latest?.matchId||null,eventCount:events.length,events:ahTelemetryClone(events),match:ahTelemetryClone(latest)};
+ return matches[matches.length-1]||null;
+}
+function ahTelemetryPrintDiagnostics(section='summary',offset=0,limit=12){
+ const match=ahTelemetryGetDiagnosticMatch();
+ if(!match){console.log('[アリヘブンズ] 診断データがありません');return null;}
+ const events=Array.isArray(match.events)?match.events:[];
+ const n=Math.max(1,Math.min(20,Number(limit)||12)),from=Math.max(0,Number(offset)||0);
+ const brief=e=>({seq:e.seq,time:e.time,turn:e.turn,round:e.round,type:e.type,actor:e.actor,action:e.action?.type,detail:e.action?.stage||e.action?.card||e.action?.candyId||'',result:e.immediate?.result||e.immediate?.stage||'',error:e.immediate?.error||e.immediate?.details?.error||''});
+ let payload;
+ if(section==='summary'){
+  const counts={};for(const e of events)counts[e.type||'unknown']=(counts[e.type||'unknown']||0)+1;
+  const errors=events.filter(e=>/error/i.test(String(e.type||''))||e.immediate?.error||e.immediate?.details?.error).map(brief);
+  payload={schema:'ah-diagnostics-summary-v1',match:{matchId:match.matchId,startedAt:match.startedAt,finishedAt:match.finishedAt,mode:match.mode,level:match.level,deck:match.deck,outcome:match.outcome},eventCount:events.length,eventTypes:counts,errorCount:errors.length,errors:errors.slice(0,10),usage:'AH_AI_TELEMETRY.printDiagnostics("decisions",0,12)'};
+ }else{
+  const filtered=events.filter(e=>{
+   const raw=JSON.stringify(e).toLowerCase();
+   if(section==='decisions')return /cpu|candidate|decision|search/.test(raw);
+   if(section==='battles')return /battle|showdown|dice|antbattle/.test(raw);
+   if(section==='cards')return /card|rain|heaven|pheromone|typhoon|bomb/.test(raw);
+   if(section==='errors')return /error|exception|failed|mismatch/.test(raw);
+   return true;
+  });
+  const page=filtered.slice(from,from+n);
+  payload={schema:'ah-diagnostics-chunk-v1',matchId:match.matchId,section,total:filtered.length,offset:from,nextOffset:from+page.length<filtered.length?from+page.length:null,events:page.map(e=>section==='events'?e:brief(e))};
+ }
+ const json=JSON.stringify(payload);
+ console.log('[アリヘブンズ] 診断ログ '+section+' ('+json.length+' chars)\\n'+json);
+ return payload;
 }
 function ahTelemetrySituationKey(state,actor){
  const s=state||{},p=actor||s.currentPlayer||'A',q=p==='A'?'B':'A',score=s.score||{},hand=s.hand||{},free=s.free||{};
