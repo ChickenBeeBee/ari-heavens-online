@@ -2813,6 +2813,33 @@ function ahTelemetryRecord(type,data={}){
  AH_AI_TELEMETRY.events.push({seq:AH_AI_TELEMETRY.events.length+1,time:new Date().toISOString(),type,turn:S.turnCount,round:round(),actor:data.actor||null,action:ahTelemetryClone(data.action||null),availableActions:ahTelemetryClone(data.availableActions||null),before:ahTelemetryClone(data.before||null),after:ahTelemetryClone(data.after||ahTelemetryState()),immediate:ahTelemetryClone(data.immediate||null),future:type==='action'?{h1:{status:'pending'},h3:{status:'pending'},h5:{status:'pending'}}:null,reason:data.reason||null});
  ahTelemetryUpdateFuture(false);
 }
+function ahTelemetryDiagnostic(stage,details={}){
+ try{
+  if(!AH_AI_TELEMETRY_ENABLED||!AH_AI_TELEMETRY||!S)return false;
+  ahTelemetryRecord('diagnostic',{actor:details.actor||'system',action:{type:'diagnostic',stage},immediate:{
+   stage,details:ahTelemetryClone(details),runtime:{mode,level,cpuRunning,dialogOpen,cardPresentationBusy:!!ahCardPresentationBusy,cardUseBusy:!!ahCardUseBusy},
+   state:ahTelemetryState(),legalActions:ahTelemetryLegalActions()
+  }});
+  return true;
+ }catch(error){
+  try{if(AH_AI_TELEMETRY){AH_AI_TELEMETRY.diagnosticErrors=AH_AI_TELEMETRY.diagnosticErrors||[];AH_AI_TELEMETRY.diagnosticErrors.push({stage,error:String(error),time:new Date().toISOString()});}}catch(_){}
+  return false;
+ }
+}
+function ahTelemetryPrintDiagnostics(){
+ let history=[];try{history=JSON.parse(localStorage.getItem(AH_AI_TELEMETRY_STORAGE)||'[]');}catch(_){}
+ const current=AH_AI_TELEMETRY?ahTelemetryClone(AH_AI_TELEMETRY):null;
+ const matches=[...history,...(current&&!history.some(m=>m.matchId===current.matchId)?[current]:[])];
+ const latest=matches[matches.length-1]||null,events=latest?.events||[];
+ const rows=events.map(e=>({seq:e.seq,time:e.time,turn:e.turn,round:e.round,type:e.type,actor:e.actor,action:e.action?.type,detail:e.action?.stage||e.action?.card||e.action?.candyId||'',result:e.immediate?.result||e.immediate?.stage||'',error:e.immediate?.error||''}));
+ console.groupCollapsed('[アリヘブンズ] 診断ログ',latest?.matchId||'no match','events='+events.length);
+ console.log('対戦概要',latest?{matchId:latest.matchId,startedAt:latest.startedAt,finishedAt:latest.finishedAt,mode:latest.mode,level:latest.level,deck:latest.deck,outcome:latest.outcome}:null);
+ console.table(rows);
+ console.log('イベント詳細（状態スナップショット・候補評価・バトル結果を含む）',events);
+ console.log('診断ログJSON',JSON.stringify({schema:'ah-diagnostics-v1',matches:latest?[latest]:[]},null,2));
+ console.groupEnd();
+ return {matchId:latest?.matchId||null,eventCount:events.length,events:ahTelemetryClone(events),match:ahTelemetryClone(latest)};
+}
 function ahTelemetrySituationKey(state,actor){
  const s=state||{},p=actor||s.currentPlayer||'A',q=p==='A'?'B':'A',score=s.score||{},hand=s.hand||{},free=s.free||{};
  const ant=pl=>Object.values(free).reduce((n,v)=>n+(v?.[pl]||0),0)+(hand[pl]||0);
@@ -6231,7 +6258,7 @@ function ahTelemetryAuditLegalActionParity(){
  const missing=[...liveMap].filter(([k])=>!shadowMap.has(k)).map(([,a])=>a),extra=[...shadowMap].filter(([k])=>!liveMap.has(k)).map(([,a])=>a);
  return {ok:missing.length===0&&extra.length===0,player:p,turn:snapshot.turn,stateAudit,liveCount:live.length,shadowCount:shadow.length,matchedCount:live.length-missing.length,missingInShadow:missing,extraInShadow:extra,checkedAt:new Date().toISOString()};
 }
-window.AH_AI_TELEMETRY={get current(){return ahTelemetryClone(AH_AI_TELEMETRY);},getLegalActions:()=>ahTelemetryClone(getLegalActions(cur())),auditState:()=>ahTelemetryAuditState(),auditLegalActionParity:()=>ahTelemetryAuditLegalActionParity(),export:ahTelemetryExport,calibration:ahTelemetryPredictionCalibration,selfPlayAuditBatch:ahTelemetrySelfPlayAuditBatch,selfPlayAuditAnalyzeStored:ahTelemetrySelfPlayAuditAnalyzeStored,selfPlayAuditHistory:ahTelemetrySelfPlayAuditHistory,clearHistory(){try{localStorage.removeItem(AH_AI_TELEMETRY_STORAGE);localStorage.removeItem(AH_AI_AUDIT_STORAGE);localStorage.removeItem(AH_AI_SELFPLAY_STORAGE);}catch(_){ }},setEnabled(v){AH_AI_TELEMETRY_ENABLED=!!v;return AH_AI_TELEMETRY_ENABLED;}};
+window.AH_AI_TELEMETRY={get current(){return ahTelemetryClone(AH_AI_TELEMETRY);},getLegalActions:()=>ahTelemetryClone(getLegalActions(cur())),auditState:()=>ahTelemetryAuditState(),auditLegalActionParity:()=>ahTelemetryAuditLegalActionParity(),export:ahTelemetryExport,printDiagnostics:ahTelemetryPrintDiagnostics,diagnostics:ahTelemetryPrintDiagnostics,calibration:ahTelemetryPredictionCalibration,selfPlayAuditBatch:ahTelemetrySelfPlayAuditBatch,selfPlayAuditAnalyzeStored:ahTelemetrySelfPlayAuditAnalyzeStored,selfPlayAuditHistory:ahTelemetrySelfPlayAuditHistory,clearHistory(){try{localStorage.removeItem(AH_AI_TELEMETRY_STORAGE);localStorage.removeItem(AH_AI_AUDIT_STORAGE);localStorage.removeItem(AH_AI_SELFPLAY_STORAGE);}catch(_){ }},setEnabled(v){AH_AI_TELEMETRY_ENABLED=!!v;return AH_AI_TELEMETRY_ENABLED;}};
 /*
  * CPU self-play lab.
  * This is deliberately shadow-state based: it never touches the visible board,
@@ -9069,6 +9096,7 @@ function endTurnNow(){
   if(S.rainSelect)return;
   clearUndoHistory();
   const p=cur();
+  ahTelemetryDiagnostic('turnEnd',{player:p,actionsRemaining:S.actions,score:ahTelemetryClone(S.score),hand:ahTelemetryClone(S.hand)});
   if(S.jaw){log(`💪 ${NAMES[S.jaw]}のアゴ強化は、バトルが起きないまま消えた。`,'card');S.jaw=null;}
   S.inspire=null;
   S.heaven=null;
@@ -10346,6 +10374,7 @@ function cpuDelay(base){const scale=cpuSpeed==='slow'?1.65:cpuSpeed==='fast'?0.5
 function maybeCpu(){
   if(mode!=='cpu'||!S||S.over||cur()!==CPU||cpuRunning)return;
   cpuRunning=true;S.cpuTarget=null;S.cpuSteps=0;S.hm={att:{},reserve:{}};
+  ahTelemetryDiagnostic('cpuTurnStart',{player:cur(),difficulty:level});
   S.cpuConsider=Math.random()<LEVELS[level].cardUse;
   // Per-turn memory: prevents the very-hard strategy from repeatedly
   // attaching and detaching the same candy as free actions.
@@ -10361,8 +10390,18 @@ function maybeCpu(){
       cpuRunning=false;endTurnNow();return;
     }
     const cpuBefore=ahTelemetryState();
-    const r=level==='veryhard'?veryHardStep():level==='hard'?hardStep():cpuStep();
-    ahTelemetryCpuDecision(r,cpuBefore);
+    let r;
+    try{r=level==='veryhard'?veryHardStep():level==='hard'?hardStep():cpuStep();}
+    catch(error){
+      ahTelemetryDiagnostic('cpuStrategyError',{error:String(error),stack:error?.stack||null,cpuSteps:S?.cpuSteps||0,before:cpuBefore});
+      console.error('[アリヘブンズ] CPU strategy error',error);cpuRunning=false;return;
+    }
+    try{ahTelemetryCpuDecision(r,cpuBefore);}
+    catch(error){
+      // Diagnostic instrumentation must never freeze the actual CPU turn.
+      ahTelemetryDiagnostic('cpuTelemetryError',{error:String(error),stack:error?.stack||null,result:r,before:cpuBefore});
+      console.error('[アリヘブンズ] CPU telemetry error',error);
+    }
     if(r==='end'){
       // Make the rain-read a last-turn tactic, after useful carries/battles/actions.
       // Once the player has spent Rain, this helper is a no-op and normal tactics resume.
