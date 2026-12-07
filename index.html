@@ -2831,7 +2831,7 @@ function ahTelemetryPrintDiagnostics(){
  const current=AH_AI_TELEMETRY?ahTelemetryClone(AH_AI_TELEMETRY):null;
  const matches=[...history,...(current&&!history.some(m=>m.matchId===current.matchId)?[current]:[])];
  const latest=matches[matches.length-1]||null,events=latest?.events||[];
- const rows=events.map(e=>({seq:e.seq,time:e.time,turn:e.turn,round:e.round,type:e.type,actor:e.actor,action:e.action?.type,detail:e.action?.stage||e.action?.card||e.action?.candyId||'',result:e.immediate?.result||e.immediate?.stage||'',error:e.immediate?.error||''}));
+ const rows=events.map(e=>({seq:e.seq,time:e.time,turn:e.turn,round:e.round,type:e.type,actor:e.actor,action:e.action?.type,detail:e.action?.stage||e.action?.card||e.action?.candyId||'',result:e.immediate?.result||e.immediate?.stage||'',error:e.immediate?.error||e.immediate?.details?.error||''}));
  console.groupCollapsed('[アリヘブンズ] 診断ログ',latest?.matchId||'no match','events='+events.length);
  console.log('対戦概要',latest?{matchId:latest.matchId,startedAt:latest.startedAt,finishedAt:latest.finishedAt,mode:latest.mode,level:latest.level,deck:latest.deck,outcome:latest.outcome}:null);
  console.table(rows);
