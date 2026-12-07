@@ -3092,11 +3092,14 @@ function ahTelemetryShadowApply(state,action){
  if(!s||!action)return s;
  const c=s.candies?.find(x=>String(x.id)===String(action.candyId));
  if(action.type==='heavenAttach'){
-  const heaven=s.effects?.heaven||s.heaven;
-  if(c&&heaven?.player===p&&Number(heaven.used||0)<6&&(s.hand?.[p]||0)>0){s.hand[p]--;c.attached[p]=(c.attached?.[p]||0)+1;heaven.used=(heaven.used||0)+1;}
+  const heaven=s.heaven||s.effects?.heaven;
+  if(c&&heaven?.player===p&&Number(heaven.used||0)<6&&(s.hand?.[p]||0)>0){
+   s.hand[p]--;c.attached[p]=(c.attached?.[p]||0)+1;heaven.used=(heaven.used||0)+1;
+   s.heaven=ahTelemetryClone(heaven);if(s.effects)s.effects.heaven=ahTelemetryClone(heaven);
+  }
  }else if(action.type==='resolveStronghold'){
   const selected=s.strongholdSelect||s.effects?.strongholdSelect;
-  if(c&&selected?.player===p&&(c.attached?.[q]||0)>=4&&(s.hand?.[p]||0)>0){const n=Math.min(4,s.hand[p]);s.hand[p]-=n;c.attached[p]=(c.attached?.[p]||0)+n;s.strongholdSelect=null;}
+  if(c&&selected?.player===p&&(c.attached?.[q]||0)>=4&&(s.hand?.[p]||0)>0){const n=Math.min(4,s.hand[p]);s.hand[p]-=n;c.attached[p]=(c.attached?.[p]||0)+n;s.strongholdSelect=null;if(s.effects)s.effects.strongholdSelect=null;}
  }else if(action.type==='resolveRain'){
   const selected=s.rainSelect||s.effects?.rainSelect,node=action.node;
   if(selected?.player===p&&AH_RULE_NODES.includes(node)&&ahRuleNodeCount(s,node)>0){
@@ -3151,7 +3154,9 @@ function ahTelemetryShadowApply(state,action){
    s.rainSelect={player:p};
   }else if(k==='gale'){
    for(const cc of s.candies||[])if(!(cc.attached?.A||0)&&!(cc.attached?.B||0)&&cc.node!=='C')cc.node='C';
-  }else if(k==='heaven')s.effects.heaven={player:p,used:0};
+  }else if(k==='heaven'){
+   s.heaven={player:p,used:0};s.effects.heaven=ahTelemetryClone(s.heaven);
+  }
   else if(k==='block')s.shortcutBlock[q]=Math.max(s.shortcutBlock?.[q]||0,3);
   else if(k==='pheromone'){
    for(let i=0;i<3;i++){const node=spawn[i%spawn.length];if((s.hand?.[p]||0)>0){s.hand[p]--;s.free[node][p]++;}}
@@ -3182,7 +3187,7 @@ function ahTelemetryShadowApply(state,action){
   }else if(k==='hungry'){
    const n=Math.min(s.hand?.[p]||0,3);s.hand[p]-=n;s.free[p+'2'][p]+=n;
   }else if(k==='stronghold'){
-   s.strongholdSelect={player:p};
+   s.strongholdSelect={player:p};s.effects.strongholdSelect=ahTelemetryClone(s.strongholdSelect);
   }
  }else if(action.type==='endTurn'){
   // Model the deterministic start-of-turn effects and consume one side's turn.
@@ -3205,6 +3210,32 @@ function ahTelemetryShadowApply(state,action){
   s.currentPlayer=q;s.turn=(s.turn||0)+1;s.actions=2;s.cardUsed=false;
  }
  return s;
+}
+function ahRuleShadowChoiceSelfTest(){
+ const tests=[],check=(name,condition)=>tests.push({name,ok:!!condition});
+ const nodes=AH_RULE_NODES,free=Object.fromEntries(nodes.map(n=>[n,{A:0,B:0}]));
+ const base={schema:AH_RULES_SCHEMA,started:true,over:false,currentPlayer:'A',first:'A',turn:12,round:6,actions:2,cardUsed:false,
+  score:{A:0,B:0},hand:{A:12,B:12},dead:{A:0,B:0},free,candies:[{id:1,node:'A2',points:2,need:2,bomb:false,attached:{A:0,B:4}}],
+  decks:{A:['heaven','stronghold'],B:[]},cards:{A:{heaven:false,stronghold:false},B:{}},shortcutBlock:{A:0,B:0},typhoonLocked:{A:false,B:false},
+  heaven:null,rainSelect:null,strongholdSelect:null,effects:{heaven:null,rainSelect:null,strongholdSelect:null}};
+ let state=ahTelemetryShadowApply(base,{type:'useCard',player:'A',card:'heaven'});
+ check('heaven-card-sets-canonical-effect',state.heaven?.player==='A'&&state.effects?.heaven?.player==='A');
+ for(let i=1;i<=6;i++){
+  const options=ahRuleGenerateLegalActions(state,'A');
+  check('heaven-attach-option-'+i,options.some(a=>a.type==='heavenAttach'&&a.candyId===1));
+  state=ahTelemetryShadowApply(state,{type:'heavenAttach',player:'A',candyId:1});
+  check('heaven-counter-sync-'+i,state.heaven?.used===i&&state.effects?.heaven?.used===i);
+ }
+ check('heaven-stops-after-six',!ahRuleGenerateLegalActions(state,'A').some(a=>a.type==='heavenAttach'));
+ let hold=ahTelemetryShadowApply(base,{type:'useCard',player:'A',card:'stronghold'});
+ check('stronghold-choice-synced',hold.strongholdSelect?.player==='A'&&hold.effects?.strongholdSelect?.player==='A');
+ const holdOptions=ahRuleGenerateLegalActions(hold,'A');
+ check('stronghold-phase-only-resolution',holdOptions.length===1&&holdOptions[0].type==='resolveStronghold');
+ hold=ahTelemetryShadowApply(hold,{type:'resolveStronghold',player:'A',candyId:1});
+ check('stronghold-choice-cleared',!hold.strongholdSelect&&!hold.effects?.strongholdSelect);
+ check('stronghold-attaches-four',hold.hand.A===8&&hold.candies[0].attached.A===4);
+ check('stronghold-phase-ends',ahRuleGenerateLegalActions(hold,'A').some(a=>a.type==='endTurn')&&!ahRuleGenerateLegalActions(hold,'A').some(a=>a.type==='resolveStronghold'));
+ return {ok:tests.every(x=>x.ok),passed:tests.filter(x=>x.ok).length,total:tests.length,tests};
 }
 function ahTelemetryWinFeatures(state,actor){
  const s=state||{},p=actor||s.currentPlayer||'B',q=opp(p),score=s.score||{},hand=s.hand||{};
@@ -6296,7 +6327,7 @@ function ahTelemetryAuditLegalActionParity(){
  const missing=[...liveMap].filter(([k])=>!shadowMap.has(k)).map(([,a])=>a),extra=[...shadowMap].filter(([k])=>!liveMap.has(k)).map(([,a])=>a);
  return {ok:missing.length===0&&extra.length===0,player:p,turn:snapshot.turn,stateAudit,liveCount:live.length,shadowCount:shadow.length,matchedCount:live.length-missing.length,missingInShadow:missing,extraInShadow:extra,checkedAt:new Date().toISOString()};
 }
-window.AH_RULES={schema:AH_RULES_SCHEMA,normalizeState:ahRuleNormalizeState,validateState:ahRuleValidateState,legalActions:(state,player)=>ahRuleGenerateLegalActions(state,player),auditLiveShadowParity:ahRuleAuditLiveShadowParity,selfTest:ahRuleSelfTest};
+window.AH_RULES={schema:AH_RULES_SCHEMA,normalizeState:ahRuleNormalizeState,validateState:ahRuleValidateState,legalActions:(state,player)=>ahRuleGenerateLegalActions(state,player),auditLiveShadowParity:ahRuleAuditLiveShadowParity,selfTest:ahRuleSelfTest,shadowChoiceSelfTest:ahRuleShadowChoiceSelfTest};
 window.AH_AI_TELEMETRY={get current(){return ahTelemetryClone(AH_AI_TELEMETRY);},getLegalActions:()=>ahTelemetryClone(getLegalActions(cur())),auditState:()=>ahTelemetryAuditState(),auditLegalActionParity:()=>ahTelemetryAuditLegalActionParity(),export:ahTelemetryExport,printDiagnostics:ahTelemetryPrintDiagnostics,diagnostics:ahTelemetryPrintDiagnostics,calibration:ahTelemetryPredictionCalibration,selfPlayAuditBatch:ahTelemetrySelfPlayAuditBatch,selfPlayAuditAnalyzeStored:ahTelemetrySelfPlayAuditAnalyzeStored,selfPlayAuditHistory:ahTelemetrySelfPlayAuditHistory,clearHistory(){try{localStorage.removeItem(AH_AI_TELEMETRY_STORAGE);localStorage.removeItem(AH_AI_AUDIT_STORAGE);localStorage.removeItem(AH_AI_SELFPLAY_STORAGE);}catch(_){ }},setEnabled(v){AH_AI_TELEMETRY_ENABLED=!!v;return AH_AI_TELEMETRY_ENABLED;}};
 /*
  * CPU self-play lab.
