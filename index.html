@@ -2613,7 +2613,7 @@ function newGame(){
     B:tut?['gold','jaw','rain']:(mode==='cpu'?cpuDeck:mode==='online'?mkDeck(onlineGuestDeck||savedCardSet):mkDeck(savedCardSet))
   };
   S.inspire=null;S.antlions=[];S.antlionEvents=[];S.cardEventSeq=0;S.squalls=[];S.weatherEvents=[];S.inspireScoreEvents=[];S.typhoon=null;S.typhoonLocked={A:false,B:false};S.strongPheromone=null;
-  S.heaven=null;S.rainSelect=null;S.shortcutBlock={A:0,B:0};
+  S.heaven=null;S.rainSelect=null;S.strongholdSelect=null;S.shortcutBlock={A:0,B:0};
   sheetId=null;cpuRunning=false;clearUndoHistory();
   ahTelemetryStart({tutorial:!!tut,handicap:!!handicap,deckSource:{A:tut?'tutorial':'saved',B:tut?'tutorial':mode==='cpu'?'cpu-random':mode==='online'?'online-guest':'saved'}});
 }
@@ -2635,11 +2635,11 @@ let AH_AI_TELEMETRY=null,AH_AI_TELEMETRY_ENABLED=true;
 function ahTelemetryClone(v){try{return JSON.parse(JSON.stringify(v));}catch(_){return null;}}
 function ahTelemetryState(){
  if(!S)return null;
- return {gid:S.gid,turn:S.turnCount,round:Math.ceil((S.turnCount||1)/2),currentPlayer:typeof cur==='function'?cur():null,first:S.first,actions:S.actions,cardUsed:!!S.cardUsed,score:ahTelemetryClone(S.score||{}),hand:ahTelemetryClone(S.hand||{}),dead:ahTelemetryClone(S.dead||{}),free:ahTelemetryClone(S.free||{}),candies:ahTelemetryClone((S.candies||[]).map(c=>({id:c.id,node:c.node,type:c.type?.name||null,points:c.type?.pts||0,need:c.type?.need||0,bomb:!!c.type?.bomb,attached:{A:c.att?.A||0,B:c.att?.B||0}}))),decks:ahTelemetryClone(S.decks||{}),cards:ahTelemetryClone(S.cards||{}),cardUsedThisTurn:!!S.cardUsed,shortcutBlock:ahTelemetryClone(S.shortcutBlock||{A:0,B:0}),typhoonLocked:ahTelemetryClone(S.typhoonLocked||{A:false,B:false}),effects:ahTelemetryClone({jaw:S.jaw,inspire:S.inspire,heaven:S.heaven,rainSelect:S.rainSelect,shortcutBlock:S.shortcutBlock,antlions:S.antlions,squalls:S.squalls,typhoon:S.typhoon,typhoonLocked:S.typhoonLocked,strongPheromone:S.strongPheromone,weatherEvents:S.weatherEvents}),result:ahTelemetryClone(S.result||null)};
+ return {schema:AH_RULES_SCHEMA,started:!!S.started,over:!!S.over,gid:S.gid,turn:S.turnCount,round:Math.ceil((S.turnCount||1)/2),currentPlayer:typeof cur==='function'?cur():null,first:S.first,actions:S.actions,cardUsed:!!S.cardUsed,score:ahTelemetryClone(S.score||{}),hand:ahTelemetryClone(S.hand||{}),dead:ahTelemetryClone(S.dead||{}),free:ahTelemetryClone(S.free||{}),candies:ahTelemetryClone((S.candies||[]).map(c=>({id:c.id,node:c.node,type:c.type?.name||null,points:c.type?.pts||0,need:c.type?.need||0,bomb:!!c.type?.bomb,attached:{A:c.att?.A||0,B:c.att?.B||0}}))),decks:ahTelemetryClone(S.decks||{}),cards:ahTelemetryClone(S.cards||{}),cardUsedThisTurn:!!S.cardUsed,shortcutBlock:ahTelemetryClone(S.shortcutBlock||{A:0,B:0}),typhoonLocked:ahTelemetryClone(S.typhoonLocked||{A:false,B:false}),heaven:ahTelemetryClone(S.heaven||null),rainSelect:ahTelemetryClone(S.rainSelect||null),strongholdSelect:ahTelemetryClone(S.strongholdSelect||null),effects:ahTelemetryClone({jaw:S.jaw,inspire:S.inspire,heaven:S.heaven,rainSelect:S.rainSelect,strongholdSelect:S.strongholdSelect,shortcutBlock:S.shortcutBlock,antlions:S.antlions,squalls:S.squalls,typhoon:S.typhoon,typhoonLocked:S.typhoonLocked,strongPheromone:S.strongPheromone,weatherEvents:S.weatherEvents}),result:ahTelemetryClone(S.result||null)};
 }
 function ahTelemetrySnapshotToShadowState(snapshot){
  const x=snapshot||{},effects=ahTelemetryClone(x.effects||{});
- return {gid:x.gid,turn:Number(x.turn||0),round:Number(x.round||0),currentPlayer:x.currentPlayer,first:x.first,actions:Number(x.actions||0),cardUsed:!!x.cardUsed,cardUsedThisTurn:!!x.cardUsedThisTurn,score:ahTelemetryClone(x.score||{}),hand:ahTelemetryClone(x.hand||{}),dead:ahTelemetryClone(x.dead||{}),free:ahTelemetryClone(x.free||{}),candies:(x.candies||[]).map(c=>({id:c.id,node:c.node,points:Number(c.points||0),need:Number(c.need||0),bomb:!!c.bomb,attached:ahTelemetryClone(c.attached||{A:0,B:0})})),decks:ahTelemetryClone(x.decks||{}),cards:ahTelemetryClone(x.cards||{}),shortcutBlock:ahTelemetryClone(x.shortcutBlock||effects.shortcutBlock||{A:0,B:0}),typhoonLocked:ahTelemetryClone(x.typhoonLocked||effects.typhoonLocked||{A:false,B:false}),rainSelect:ahTelemetryClone(effects.rainSelect||null),effects,result:ahTelemetryClone(x.result||null)};
+ return {schema:AH_RULES_SCHEMA,started:x.started===undefined?true:!!x.started,over:!!(x.over||x.result),gid:x.gid,turn:Number(x.turn||0),round:Number(x.round||0),currentPlayer:x.currentPlayer,first:x.first,actions:Number(x.actions||0),cardUsed:!!(x.cardUsed??x.cardUsedThisTurn),cardUsedThisTurn:!!x.cardUsedThisTurn,score:ahTelemetryClone(x.score||{}),hand:ahTelemetryClone(x.hand||{}),dead:ahTelemetryClone(x.dead||{}),free:ahTelemetryClone(x.free||{}),candies:(x.candies||[]).map(c=>({id:c.id,node:c.node,points:Number(c.points||0),need:Number(c.need||0),bomb:!!c.bomb,attached:ahTelemetryClone(c.attached||{A:0,B:0})})),decks:ahTelemetryClone(x.decks||{}),cards:ahTelemetryClone(x.cards||{}),shortcutBlock:ahTelemetryClone(x.shortcutBlock||effects.shortcutBlock||{A:0,B:0}),typhoonLocked:ahTelemetryClone(x.typhoonLocked||effects.typhoonLocked||{A:false,B:false}),heaven:ahTelemetryClone(x.heaven||effects.heaven||null),rainSelect:ahTelemetryClone(x.rainSelect||effects.rainSelect||null),strongholdSelect:ahTelemetryClone(x.strongholdSelect||effects.strongholdSelect||null),effects,result:ahTelemetryClone(x.result||null)};
 }
 function ahTelemetryAuditState(snapshot=ahTelemetryState()){
  const s=snapshot,errors=[],warnings=[],players=['A','B'],nodes=[...CHAIN,'Aw','Bw'];
@@ -2660,66 +2660,138 @@ function ahTelemetryAuditState(snapshot=ahTelemetryState()){
  return {ok:errors.length===0,errors,warnings,summary:{turn:s.turn,currentPlayer:s.currentPlayer,freeNodes:Object.keys(s.free||{}).length,candies:(s.candies||[]).length},checkedAt:new Date().toISOString()};
 }
 /*
- * Canonical legal-action generator.
- * This is intentionally separate from UI handlers: it answers only
- * "what can this player legally do right now?".
- *
- * The CPU and telemetry can consume the same action objects later,
- * while the existing act* functions remain the final safety check.
+ * Shared rules foundation — Stage A.
+ * Canonical state + pure legal-action generation. No scoring or execution.
  */
-function getLegalActions(player=cur()){
- if(!S||S.over||!player||cur()!==player)return [];
- const p=player,q=opp(p),out=[];
+const AH_RULES_SCHEMA='ah-game-state-v1';
+const AH_RULE_PLAYERS=['A','B'];
+const AH_RULE_NODES=[...CHAIN,'Aw','Bw'];
+function ahRuleClone(value){if(value==null)return value;try{return JSON.parse(JSON.stringify(value));}catch(_){return value;}}
+function ahRuleNormalizeState(source){
+ const x=source||{},fx=x.effects||{},free={};
+ for(const node of AH_RULE_NODES){const row=x.free?.[node]||{};free[node]={A:Math.max(0,Number(row.A)||0),B:Math.max(0,Number(row.B)||0)};}
+ const candies=(Array.isArray(x.candies)?x.candies:[]).map(c=>{
+  const a=c?.attached||c?.att||{};
+  return {id:c?.id,node:c?.node,points:Number(c?.points??c?.type?.pts??0)||0,
+   need:Math.max(1,Number(c?.need??c?.type?.need??1)||1),bomb:!!(c?.bomb??c?.type?.bomb),
+   attached:{A:Math.max(0,Number(a.A)||0),B:Math.max(0,Number(a.B)||0)}};
+ });
+ const turn=Number(x.turn??x.turnCount??0)||0;
+ return {schema:AH_RULES_SCHEMA,gid:x.gid??null,turn,round:Number(x.round||Math.ceil(Math.max(1,turn)/2))||0,
+  currentPlayer:x.currentPlayer||null,first:x.first||null,started:x.started===undefined?true:!!x.started,over:!!(x.over||x.result),
+  actions:Math.max(0,Number(x.actions)||0),cardUsed:!!(x.cardUsed??x.cardUsedThisTurn),
+  score:ahRuleClone(x.score||{A:0,B:0}),hand:ahRuleClone(x.hand||{A:0,B:0}),dead:ahRuleClone(x.dead||{A:0,B:0}),
+  free,candies,decks:ahRuleClone(x.decks||{A:[],B:[]}),cards:ahRuleClone(x.cards||{A:{},B:{}}),
+  shortcutBlock:ahRuleClone(x.shortcutBlock||fx.shortcutBlock||{A:0,B:0}),typhoonLocked:ahRuleClone(x.typhoonLocked||fx.typhoonLocked||{A:false,B:false}),
+  heaven:ahRuleClone(x.heaven||fx.heaven||null),rainSelect:ahRuleClone(x.rainSelect||fx.rainSelect||null),
+  strongholdSelect:ahRuleClone(x.strongholdSelect||fx.strongholdSelect||null),effects:ahRuleClone(fx),result:ahRuleClone(x.result||null)};
+}
+function ahRuleCreateLiveState(){
+ if(!S)return null;
+ return ahRuleNormalizeState({gid:S.gid,turn:S.turnCount,currentPlayer:cur(),first:S.first,started:S.started,over:S.over,
+  actions:S.actions,cardUsed:S.cardUsed,score:S.score,hand:S.hand,dead:S.dead,free:S.free,candies:S.candies,
+  decks:S.decks,cards:S.cards,shortcutBlock:S.shortcutBlock,typhoonLocked:S.typhoonLocked,heaven:S.heaven,
+  rainSelect:S.rainSelect,strongholdSelect:S.strongholdSelect,result:S.result,
+  effects:{jaw:S.jaw,inspire:S.inspire,heaven:S.heaven,rainSelect:S.rainSelect,strongholdSelect:S.strongholdSelect,
+   shortcutBlock:S.shortcutBlock,typhoonLocked:S.typhoonLocked}});
+}
+function ahRuleValidateState(state){
+ const s=ahRuleNormalizeState(state),errors=[],ids=new Set(),count=v=>Number.isInteger(v)&&v>=0;
+ if(!AH_RULE_PLAYERS.includes(s.currentPlayer))errors.push('invalid-current-player');
+ if(!Number.isInteger(s.turn)||s.turn<1)errors.push('invalid-turn');
+ if(!Number.isInteger(s.actions)||s.actions<0)errors.push('invalid-actions');
+ for(const p of AH_RULE_PLAYERS){for(const key of ['hand','dead','score'])if(!Number.isFinite(Number(s[key]?.[p])))errors.push('invalid-'+key+'-'+p);
+  for(const node of AH_RULE_NODES)if(!count(s.free?.[node]?.[p]))errors.push('invalid-free-'+node+'-'+p);}
+ for(const c of s.candies){if(c.id===undefined||ids.has(String(c.id)))errors.push('missing-or-duplicate-candy-id');ids.add(String(c.id));
+  if(!AH_RULE_NODES.includes(c.node))errors.push('invalid-candy-node-'+String(c.id));
+  if(!Number.isFinite(c.points)||!Number.isFinite(c.need)||c.need<=0)errors.push('invalid-candy-value-'+String(c.id));
+  for(const p of AH_RULE_PLAYERS)if(!count(c.attached[p]))errors.push('invalid-candy-ants-'+String(c.id)+'-'+p);}
+ return {ok:errors.length===0,errors,schema:AH_RULES_SCHEMA};
+}
+function ahRuleNodeCount(state,node){
+ const s=state||{};let n=Number(s.free?.[node]?.A||0)+Number(s.free?.[node]?.B||0);
+ for(const c of s.candies||[])if(c.node===node)n+=Number(c.attached?.A||0)+Number(c.attached?.B||0);return n;
+}
+function ahRuleCanEnter(state,node){const cap=CAP[node];return cap===undefined||ahRuleNodeCount(state,node)<cap;}
+function ahRuleNeighbors(state,node,player){
+ const s=state||{},p=player,out=[],i=CHAIN.indexOf(node);if(!AH_RULE_PLAYERS.includes(p))return out;
+ if(i>=0){if(i>0)out.push(CHAIN[i-1]);if(i<6)out.push(CHAIN[i+1]);if(node===p+'1')out.push(p+'w');if(node==='A2')out.push('B2');else if(node==='B2')out.push('A2');}
+ else if(node===p+'w'&&!(Number(s.shortcutBlock?.[p]||0)>0))out.push('C');
+ return out.filter(to=>ahRuleCanEnter(s,to));
+}
+function ahRuleCarryTarget(candy,direction,player){
+ if(!candy||!['own','enemy'].includes(direction)||!AH_RULE_PLAYERS.includes(player))return null;
+ const i=CHAIN.indexOf(candy.node),bomb=!!candy.bomb;if(i<0||(bomb&&direction!=='enemy'))return null;
+ const step=direction==='own'?(player==='A'?-1:1):(player==='A'?1:-1),j=i+step;if(j<0||j>6)return null;
+ const target=CHAIN[j],enemy=opp(player);if(target===enemy+'1'&&!bomb)return null;if(bomb&&target===player+'1')return null;return target;
+}
+function ahRuleFieldAnts(state,player){
+ const s=state||{};return AH_RULE_NODES.reduce((n,node)=>n+Number(s.free?.[node]?.[player]||0),0)+(s.candies||[]).reduce((n,c)=>n+Number(c.attached?.[player]||0),0);
+}
+function ahRuleCanUseCard(state,player,key){
+ const s=state||{},p=player,q=opp(player);
+ if(!AH_RULE_PLAYERS.includes(p)||!s.started||s.over)return false;
+ if(!CARD_KEYS.includes(key)||!CARDS[key]||s.cardUsed||s.rainSelect||s.strongholdSelect)return false;
+ if(s.typhoonLocked?.[p]||s.cards?.[p]?.[key]||!(s.decks?.[p]||[]).includes(key))return false;
+ const hand=Number(s.hand?.[p]||0),score=Number(s.score?.[p]||0),opponentScore=Number(s.score?.[q]||0);
+ if(key==='showdown'&&(s.turn<20||ahRuleFieldAnts(s,'A')<=0||ahRuleFieldAnts(s,'B')<=0))return false;
+ if(key==='hungry'&&(score>=opponentScore||hand<=0))return false;
+ if(key==='stronghold'&&(hand<=0||!(s.candies||[]).some(c=>(c.attached?.[q]||0)>=4)))return false;
+ if(key==='rain'&&!AH_RULE_NODES.some(node=>ahRuleNodeCount(s,node)>0))return false;
+ if(key==='heaven'&&(hand<=0||hand>12||!(s.candies||[]).length))return false;
+ if(key==='pheromone'&&hand<=0)return false;
+ if(key==='sortie'&&Number(s.free?.[p+'2']?.[p]||0)<=0)return false;
+ if(key==='gale'&&!(s.candies||[]).some(c=>c.node!=='C'&&Number(c.attached?.A||0)+Number(c.attached?.B||0)===0))return false;
+ if(key==='powder'&&!(s.candies||[]).length)return false;return true;
+}
+function ahRuleGenerateLegalActions(source,player,options={}){
+ const s=ahRuleNormalizeState(source),p=player||s.currentPlayer,q=opp(p),out=[];
+ if(!AH_RULE_PLAYERS.includes(p)||!s.started||s.over)return out;if(options.requireCurrentPlayer&&s.currentPlayer!==p)return out;
  const push=(type,data={})=>out.push({type,player:p,...data});
-
- // State-selection phases have a much smaller action space than a normal turn.
- if(S.rainSelect){
-  if(S.rainSelect.player!==p)return [];
-  for(const node of rainTargetNodes())push('resolveRain',{node});
-  return out;
+ if(s.rainSelect){if(s.rainSelect.player!==p)return out;for(const node of AH_RULE_NODES)if(ahRuleNodeCount(s,node)>0)push('resolveRain',{node});return out;}
+ if(s.strongholdSelect){if(s.strongholdSelect.player!==p||Number(s.hand?.[p]||0)<=0)return out;
+  for(const c of s.candies||[])if((c.attached?.[q]||0)>=4)push('resolveStronghold',{candyId:c.id});return out;}
+ if(s.actions>0){
+  for(const node of [p+'1',p+'w'])if((s.hand?.[p]||0)>0&&ahRuleCanEnter(s,node))push('placeAnt',{node});
+  for(const from of AH_RULE_NODES){if((s.free?.[from]?.[p]||0)<=0)continue;for(const to of ahRuleNeighbors(s,from,p))push('moveAnt',{from,to});}
+  for(const c of s.candies||[])for(const dir of ['own','enemy']){const target=ahRuleCarryTarget(c,dir,p);
+   if(!target||(c.attached?.[q]||0)>0||(c.attached?.[p]||0)<(c.need||0))continue;push('carryCandy',{candyId:c.id,dir,target});}
  }
+ for(const c of s.candies||[]){if((c.attached?.[p]||0)>0)push('detachAnt',{candyId:c.id});
+  if((s.free?.[c.node]?.[p]||0)>0)push('attachAnt',{candyId:c.id});
+  if((c.attached?.[p]||0)>0&&(c.attached?.[q]||0)>0)push('startBattle',{candyId:c.id,trigger:'candyPanel'});}
+ if(s.heaven?.player===p&&Number(s.heaven.used||0)<6&&(s.hand?.[p]||0)>0)for(const c of s.candies||[])push('heavenAttach',{candyId:c.id});
+ for(const k of s.decks?.[p]||[])if(ahRuleCanUseCard(s,p,k))push('useCard',{card:k});
+ push('endTurn');return out;
+}
+function ahRuleActionSignature(actions){return (actions||[]).map(a=>JSON.stringify(a)).sort();}
+function ahRuleAuditLiveShadowParity(){
+ if(!S)return {ok:false,reason:'no-live-state'};const snap=ahTelemetryState();
+ const live=ahRuleGenerateLegalActions(ahRuleCreateLiveState(),cur(),{requireCurrentPlayer:true});
+ const shadow=ahTelemetryShadowLegalActions(ahTelemetrySnapshotToShadowState(snap),cur());
+ const a=ahRuleActionSignature(live),b=ahRuleActionSignature(shadow),missing=a.filter(x=>!b.includes(x)),extra=b.filter(x=>!a.includes(x));
+ return {ok:missing.length===0&&extra.length===0,liveCount:a.length,shadowCount:b.length,missing:missing.map(x=>JSON.parse(x)),extra:extra.map(x=>JSON.parse(x)),schema:AH_RULES_SCHEMA};
+}
+function ahRuleSelfTest(){
+ const make=()=>({started:true,over:false,currentPlayer:'A',turn:1,actions:2,cardUsed:false,hand:{A:20,B:20},dead:{A:0,B:0},score:{A:0,B:0},
+  free:Object.fromEntries(AH_RULE_NODES.map(n=>[n,{A:0,B:0}])),candies:[{id:1,node:'A2',points:1,need:1,bomb:false,attached:{A:0,B:0}}],
+  decks:{A:[],B:[]},cards:{A:{},B:{}},shortcutBlock:{A:0,B:0},typhoonLocked:{A:false,B:false},heaven:null,rainSelect:null,strongholdSelect:null,effects:{}});
+ const tests=[],check=(name,condition)=>tests.push({name,ok:!!condition});
+ let s=make();s.decks.A=['heaven'];s.hand.A=13;check('heaven-blocked-at-13',!ahRuleGenerateLegalActions(s,'A').some(a=>a.type==='useCard'&&a.card==='heaven'));
+ s.hand.A=12;check('heaven-allowed-at-12',ahRuleGenerateLegalActions(s,'A').some(a=>a.type==='useCard'&&a.card==='heaven'));
+ s.hand.A=0;check('heaven-blocked-at-zero',!ahRuleGenerateLegalActions(s,'A').some(a=>a.type==='useCard'&&a.card==='heaven'));
+ s=make();s.free.A1.A=1;s.candies[0].node='A1';s.candies[0].attached.B=1;check('entrance-cap-includes-attached-ants',!ahRuleGenerateLegalActions(s,'A').some(a=>a.type==='placeAnt'&&a.node==='A1'));
+ s=make();s.free.Aw.A=1;s.shortcutBlock.A=1;check('shortcut-block-applies-to-waiting-area',!ahRuleNeighbors(s,'Aw','A').includes('C'));
+ s=make();s.rainSelect={player:'A'};s.free.A2.A=1;const rain=ahRuleGenerateLegalActions(s,'A');check('rain-choice-only',rain.length===1&&rain[0].type==='resolveRain'&&rain[0].node==='A2');
+ s=make();s.strongholdSelect={player:'A'};s.candies[0].attached.B=4;const hold=ahRuleGenerateLegalActions(s,'A');check('stronghold-choice-only',hold.length===1&&hold[0].type==='resolveStronghold');
+ s=make();s.decks.A=['heaven'];s.hand.A=12;s.typhoonLocked.A=true;check('typhoon-lock-blocks-card',!ahRuleGenerateLegalActions(s,'A').some(a=>a.type==='useCard'&&a.card==='heaven'));
+ s=make();s.currentPlayer='B';check('live-turn-owner-guard',ahRuleGenerateLegalActions(s,'A',{requireCurrentPlayer:true}).length===0);
+ return {ok:tests.every(x=>x.ok),passed:tests.filter(x=>x.ok).length,total:tests.length,tests,schema:AH_RULES_SCHEMA};
+}
 
- // Actions that consume one action point.
- if(S.actions>0){
-  for(const node of [p+'1',p+'w']){
-   if(S.hand[p]>0&&canEnter(node))push('placeAnt',{node});
-  }
-  for(const from of Object.keys(S.free||{})){
-   if((S.free[from]?.[p]||0)<=0)continue;
-   for(const to of neighbors(from,p))push('moveAnt',{from,to});
-  }
-  for(const c of S.candies||[]){
-   for(const dir of ['own','enemy']){
-    const target=carryTarget(c,dir,p);
-    if(!target)continue;
-    if(c.att?.[q]>0)continue;
-    if((c.att?.[p]||0)<(c.type?.need||0))continue;
-    push('carryCandy',{candyId:c.id,dir,target});
-   }
-  }
- }
-
- // Attach/detach and battle are explicit candy actions and do not consume
- // the turn's action point.
- for(const c of S.candies||[]){
-  if((c.att?.[p]||0)>0)push('detachAnt',{candyId:c.id});
-  if((S.free[c.node]?.[p]||0)>0)push('attachAnt',{candyId:c.id});
-
-  // The candy panel exposes the explicit battle button whenever both sides
-  // have ants attached. Battle itself does not consume an action point.
-  if((c.att?.[p]||0)>0&&(c.att?.[q]||0)>0){
-   push('startBattle',{candyId:c.id,trigger:'candyPanel'});
-  }
- }
-
- // Cards do not consume an action point, but only one card can be used per turn.
- for(const k of S.decks?.[p]||[]){
-  if(canUseCard(p,k)&&!cardUnavailable(p,k))push('useCard',{card:k});
- }
-
- // Ending the turn is always a legal choice in the normal turn state.
- push('endTurn');
- return out;
+function getLegalActions(player=cur()){
+ if(!S||!player||cur()!==player)return [];
+ return ahRuleGenerateLegalActions(ahRuleCreateLiveState(),player,{requireCurrentPlayer:true});
 }
 function ahTelemetryLegalActions(){return getLegalActions(cur());}
 /*
@@ -3008,79 +3080,27 @@ function ahTelemetryCardTimingAdjustment(key,actor){
  * lets us compare "do this now" with an opponent response and continuation.
  * Exact stochastic card simulation remains a later layer.
  */
-function ahTelemetryShadowNodeCount(state,node){
- const s=state||{};
- let n=Number(s.free?.[node]?.A||0)+Number(s.free?.[node]?.B||0);
- for(const c of s.candies||[])if(c.node===node)n+=Number(c.attached?.A||0)+Number(c.attached?.B||0);
- return n;
-}
-function ahTelemetryShadowCanEnter(state,node){
- const cap=CAP[node];
- return cap===undefined||ahTelemetryShadowNodeCount(state,node)<cap;
-}
-function ahTelemetryShadowNeighbors(node,p,state){
- const out=[],i=CHAIN.indexOf(node),s=state||{};
- if(i>=0){
-  if(i>0)out.push(CHAIN[i-1]);if(i<6)out.push(CHAIN[i+1]);
-  if(node===p+'1')out.push(p+'w');
-  if(node==='A2')out.push('B2');else if(node==='B2')out.push('A2');
- }else if(node===p+'w'&&!(Number(s.shortcutBlock?.[p]||0)>0))out.push('C');
- return out.filter(to=>ahTelemetryShadowCanEnter(s,to));
-}
-function ahTelemetryShadowLegalActions(state,player){
- const s=state||{},p=player||s.currentPlayer,q=opp(p),out=[];
- if(!p||s.result)return out;
- const push=(type,data={})=>out.push({type,player:p,...data});
- const fieldAnts=pl=>{
-  let n=0;
-  for(const node of Object.keys(s.free||{}))n+=Number(s.free?.[node]?.[pl]||0);
-  for(const c of s.candies||[])n+=Number(c.attached?.[pl]||0);
-  return n;
- };
- if(s.rainSelect){
-  if(s.rainSelect.player!==p)return out;
-  const nodes=[...CHAIN,'Aw','Bw'].filter(node=>ahTelemetryShadowNodeCount(s,node)>0);
-  for(const node of nodes)push('resolveRain',{node});
-  return out;
- }
- if(Number(s.actions||0)>0){
-  for(const node of [p+'1',p+'w'])if((s.hand?.[p]||0)>0&&ahTelemetryShadowCanEnter(s,node))push('placeAnt',{node});
-  for(const from of Object.keys(s.free||{})){
-   if((s.free[from]?.[p]||0)<=0)continue;
-   for(const to of ahTelemetryShadowNeighbors(from,p,s))push('moveAnt',{from,to});
-  }
-  for(const c of s.candies||[])for(const dir of ['own','enemy']){
-   if(c.bomb&&dir!=='enemy')continue;
-   const i=CHAIN.indexOf(c.node),step=dir==='own'?(p==='A'?-1:1):(p==='A'?1:-1),j=i+step;
-   if(i<0||j<0||j>6)continue;
-   const target=CHAIN[j];
-   if(target===q+'1'&&!c.bomb)continue;
-   if(c.bomb&&target===p+'1')continue;
-   if((c.attached?.[q]||0)>0||(c.attached?.[p]||0)<(c.need||0))continue;
-   push('carryCandy',{candyId:c.id,dir,target});
-  }
- }
- for(const c of s.candies||[]){
-  if((c.attached?.[p]||0)>0)push('detachAnt',{candyId:c.id});
-  if((s.free?.[c.node]?.[p]||0)>0)push('attachAnt',{candyId:c.id});
-  if((c.attached?.[p]||0)>0&&(c.attached?.[q]||0)>0)push('startBattle',{candyId:c.id,trigger:'candyPanel'});
- }
- if(!s.cardUsed&&!s.typhoonLocked?.[p]){
-  for(const k of s.decks?.[p]||[]){
-   if(s.cards?.[p]?.[k])continue;
-   if(k==='showdown'&&(Number(s.turn||0)<20||fieldAnts('A')<=0||fieldAnts('B')<=0))continue;
-   if(k==='rain'&&[...CHAIN,'Aw','Bw'].every(node=>ahTelemetryShadowNodeCount(s,node)<=0))continue;
-   push('useCard',{card:k});
-  }
- }
- push('endTurn');
- return out;
-}
+function ahTelemetryShadowNodeCount(state,node){return ahRuleNodeCount(ahRuleNormalizeState(state),node);}
+function ahTelemetryShadowCanEnter(state,node){return ahRuleCanEnter(ahRuleNormalizeState(state),node);}
+function ahTelemetryShadowNeighbors(node,p,state){return ahRuleNeighbors(ahRuleNormalizeState(state),node,p);}
+function ahTelemetryShadowLegalActions(state,player){return ahRuleGenerateLegalActions(state,player);}
 function ahTelemetryShadowApply(state,action){
  const s=ahTelemetryClone(state),p=action?.player||s.currentPlayer,q=opp(p);
  if(!s||!action)return s;
  const c=s.candies?.find(x=>String(x.id)===String(action.candyId));
- if(action.type==='placeAnt'){
+ if(action.type==='heavenAttach'){
+  const heaven=s.effects?.heaven||s.heaven;
+  if(c&&heaven?.player===p&&Number(heaven.used||0)<6&&(s.hand?.[p]||0)>0){s.hand[p]--;c.attached[p]=(c.attached?.[p]||0)+1;heaven.used=(heaven.used||0)+1;}
+ }else if(action.type==='resolveStronghold'){
+  const selected=s.strongholdSelect||s.effects?.strongholdSelect;
+  if(c&&selected?.player===p&&(c.attached?.[q]||0)>=4&&(s.hand?.[p]||0)>0){const n=Math.min(4,s.hand[p]);s.hand[p]-=n;c.attached[p]=(c.attached?.[p]||0)+n;s.strongholdSelect=null;}
+ }else if(action.type==='resolveRain'){
+  const selected=s.rainSelect||s.effects?.rainSelect,node=action.node;
+  if(selected?.player===p&&AH_RULE_NODES.includes(node)&&ahRuleNodeCount(s,node)>0){
+   for(const pl of ['A','B']){let n=s.free?.[node]?.[pl]||0;s.free[node][pl]=0;for(const cc of s.candies||[])if(cc.node===node){n+=cc.attached?.[pl]||0;cc.attached[pl]=0;}s.hand[pl]=(s.hand?.[pl]||0)+n;}
+   s.rainSelect=null;if(s.effects)s.effects.rainSelect=null;
+  }
+ }else if(action.type==='placeAnt'){
   if((s.hand?.[p]||0)>0&&s.free?.[action.node]){
    s.hand[p]--;s.free[action.node][p]++;s.actions=Math.max(0,(s.actions||0)-1);
   }
@@ -3125,16 +3145,7 @@ function ahTelemetryShadowApply(state,action){
   if(k==='gold')s.candies.push({id:'shadow-gold-'+s.candies.length,node:'C',points:6,need:3,bomb:false,attached:{A:0,B:0}});
   else if(k==='jaw')s.effects.jaw=p;
   else if(k==='rain'){
-   const best=layers.slice().sort((a,b)=>{
-    const score=n=>Object.values(s.free?.[n]||{}).reduce((x,v)=>x+v,0)+(s.candies||[]).filter(c=>c.node===n).reduce((x,c)=>x+(c.attached?.A||0)+(c.attached?.B||0),0);
-    return score(b)-score(a);
-   })[0];
-   if(best){
-    for(const pl of ['A','B']){
-     const n=s.free?.[best]?.[pl]||0;s.free[best][pl]=0;s.hand[pl]=(s.hand?.[pl]||0)+n;
-     for(const cc of s.candies||[])if(cc.node===best){const a=cc.attached?.[pl]||0;cc.attached[pl]=0;s.hand[pl]+=a;}
-    }
-   }
+   s.rainSelect={player:p};
   }else if(k==='gale'){
    for(const cc of s.candies||[])if(!(cc.attached?.A||0)&&!(cc.attached?.B||0)&&cc.node!=='C')cc.node='C';
   }else if(k==='heaven')s.effects.heaven={player:p,used:0};
@@ -3168,8 +3179,7 @@ function ahTelemetryShadowApply(state,action){
   }else if(k==='hungry'){
    const n=Math.min(s.hand?.[p]||0,3);s.hand[p]-=n;s.free[p+'2'][p]+=n;
   }else if(k==='stronghold'){
-   const target=(s.candies||[]).filter(cc=>(cc.attached?.[q]||0)>=4).sort((a,b)=>(b.points||0)-(a.points||0))[0];
-   if(target){const n=Math.min(4,s.hand?.[p]||0);s.hand[p]-=n;target.attached[p]=(target.attached?.[p]||0)+n;}
+   s.strongholdSelect={player:p};
   }
  }else if(action.type==='endTurn'){
   // Model the deterministic start-of-turn effects and consume one side's turn.
@@ -5359,7 +5369,10 @@ function ahTelemetryBattleOutcome(fx,out,roll){
 function ahTelemetryCandidateScore(action,includeRollout=true){
  const before=ahTelemetryState();
  const b={immediate:0,deny:0,survival:0,setup:0,actionCost:0,experience:0,experienceConfidence:0,experienceAdvice:null},p=CPU,q=opp(p);
- if(action.type==='carryCandy'){
+ if(action.type==='heavenAttach'||action.type==='resolveStronghold'){
+  const c=getC(action.candyId),need=c?.type?.need||1,pts=c?.type?.bomb?4:(c?.type?.pts||0);
+  if(c){b.setup=(pts/Math.max(1,need))*.42;if(action.type==='resolveStronghold')b.immediate+=Math.min(4,S.hand?.[p]||0)*.025;}
+ }else if(action.type==='carryCandy'){
   const c=getC(action.candyId),pts=c?.type?.bomb?4:(c?.type?.pts||0);
   if(c&&action.target===(c.type.bomb?q+'1':p+'1'))b.immediate=pts;
   else b.setup=pts*.18;
@@ -6106,6 +6119,9 @@ function ahTelemetryLiveSearchStep(){
  else if(a.type==='detachAnt')executed=!!actDetach(a.candyId);
  else if(a.type==='carryCandy')executed=!!actCarry(a.candyId,a.dir);
  else if(a.type==='startBattle'){doBattle(a.candyId,'search');executed=true;}
+ else if(a.type==='heavenAttach')executed=!!heavenAttach(a.candyId);
+ else if(a.type==='resolveStronghold')executed=!!resolveStronghold(CPU,a.candyId);
+ else if(a.type==='resolveRain')executed=!!resolveRain(CPU,a.node);
  else if(a.type==='useCard')executed=!!useCard(CPU,a.card);
  else if(a.type==='endTurn')return false;
 
@@ -6277,6 +6293,7 @@ function ahTelemetryAuditLegalActionParity(){
  const missing=[...liveMap].filter(([k])=>!shadowMap.has(k)).map(([,a])=>a),extra=[...shadowMap].filter(([k])=>!liveMap.has(k)).map(([,a])=>a);
  return {ok:missing.length===0&&extra.length===0,player:p,turn:snapshot.turn,stateAudit,liveCount:live.length,shadowCount:shadow.length,matchedCount:live.length-missing.length,missingInShadow:missing,extraInShadow:extra,checkedAt:new Date().toISOString()};
 }
+window.AH_RULES={schema:AH_RULES_SCHEMA,normalizeState:ahRuleNormalizeState,validateState:ahRuleValidateState,legalActions:(state,player)=>ahRuleGenerateLegalActions(state,player),auditLiveShadowParity:ahRuleAuditLiveShadowParity,selfTest:ahRuleSelfTest};
 window.AH_AI_TELEMETRY={get current(){return ahTelemetryClone(AH_AI_TELEMETRY);},getLegalActions:()=>ahTelemetryClone(getLegalActions(cur())),auditState:()=>ahTelemetryAuditState(),auditLegalActionParity:()=>ahTelemetryAuditLegalActionParity(),export:ahTelemetryExport,printDiagnostics:ahTelemetryPrintDiagnostics,diagnostics:ahTelemetryPrintDiagnostics,calibration:ahTelemetryPredictionCalibration,selfPlayAuditBatch:ahTelemetrySelfPlayAuditBatch,selfPlayAuditAnalyzeStored:ahTelemetrySelfPlayAuditAnalyzeStored,selfPlayAuditHistory:ahTelemetrySelfPlayAuditHistory,clearHistory(){try{localStorage.removeItem(AH_AI_TELEMETRY_STORAGE);localStorage.removeItem(AH_AI_AUDIT_STORAGE);localStorage.removeItem(AH_AI_SELFPLAY_STORAGE);}catch(_){ }},setEnabled(v){AH_AI_TELEMETRY_ENABLED=!!v;return AH_AI_TELEMETRY_ENABLED;}};
 /*
  * CPU self-play lab.
@@ -8222,6 +8239,12 @@ function onNodeTap(node){
   render();
 }
 
+function resolveStronghold(p,id){
+ if(!S||!S.strongholdSelect||S.strongholdSelect.player!==p||cur()!==p)return false;
+ const c=getC(id);if(!c||(c.att?.[opp(p)]||0)<4||(S.hand?.[p]||0)<=0)return false;
+ const n=Math.min(4,S.hand[p]);recordUndo('強奪でアリを配置');S.hand[p]-=n;c.att[p]+=n;S.strongholdSelect=null;sheetId=id;
+ log(`🦹 強奪！ ${c.type.name}に${n}匹を配置した。アリバトルは通常どおり操作できる。`,'card');play('attach');render();return true;
+}
 function heavenAttach(id){
  if(!canAct()||S.rainSelect)return false;
  const p=cur(),c=getC(id);
@@ -11291,7 +11314,7 @@ $('#board').addEventListener('click',e=>{
   if(!S||!S.started||dialogOpen)return;
   if(S.strongholdSelect){
     const candy=e.target.closest('[data-candy]');
-    if(candy){ const id=+candy.dataset.candy, c=getC(id), pl=S.strongholdSelect.player; if(c&&c.att[opp(pl)]>=4){ const n=Math.min(4,S.hand[pl]); if(n>0){ recordUndo('強奪でアリを配置'); S.hand[pl]-=n; c.att[pl]+=n; S.strongholdSelect=null; sheetId=id; log(`🦹 強奪！ ${c.type.name}に${n}匹を配置した。アリバトルは通常どおり操作できる。`,'card'); play('attach'); render(); } } else toast('相手のアリが4匹以上いるお菓子を選んでください'); return; }
+    if(candy){const id=+candy.dataset.candy,pl=S.strongholdSelect.player;if(!resolveStronghold(pl,id))toast('相手のアリが4匹以上いるお菓子を選んでください');return;}
     if(e.target.closest('[data-node]')){toast('対象のお菓子を選んでください');return;}
   }
   if(S.rainSelect){
