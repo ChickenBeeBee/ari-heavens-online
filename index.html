@@ -5311,6 +5311,7 @@ function ahTelemetryBattleOutcome(fx,out,roll){
  ahTelemetryRecord('battleResult',{actor:fx.attacker,action:{type:'battleResult',battleEventId:fx.eventId,candyId:fx.candyId},before:ahTelemetryState(),after:ahTelemetryState(),immediate:result});
 }
 function ahTelemetryCandidateScore(action,includeRollout=true){
+ const before=ahTelemetryState();
  const b={immediate:0,deny:0,survival:0,setup:0,actionCost:0,experience:0,experienceConfidence:0,experienceAdvice:null},p=CPU,q=opp(p);
  if(action.type==='carryCandy'){
   const c=getC(action.candyId),pts=c?.type?.bomb?4:(c?.type?.pts||0);
