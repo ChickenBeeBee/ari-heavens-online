@@ -2624,7 +2624,7 @@ const candyAt=n=>S.candies.filter(c=>c.node===n);
 function nodeCount(n){let k=S.free[n].A+S.free[n].B;candyAt(n).forEach(c=>k+=c.att.A+c.att.B);return k;}
 const canEnter=n=>CAP[n]===undefined||nodeCount(n)<CAP[n];
 function alive(p){let n=S.hand[p];for(const k in S.free)n+=S.free[k][p];S.candies.forEach(c=>n+=c.att[p]);return n;}
-const canAct=()=>S&&S.started&&!S.over&&!dialogOpen&&!ahCardPresentationBusy&&!ahCardUseBusy&&(mode!=='online'||(onlineConnected&&onlineStarted));
+const canAct=()=>S&&S.started&&!S.over&&!S.strongholdSelect&&!dialogOpen&&!ahCardPresentationBusy&&!ahCardUseBusy&&(mode!=='online'||(onlineConnected&&onlineStarted));
 /* ---------- AI telemetry (raw, versioned, offline-first) ---------- */
 const AH_AI_TELEMETRY_VERSION='1.0';
 const AH_AI_TELEMETRY_SCHEMA='ai-telemetry-v1.2';
@@ -8193,7 +8193,8 @@ function closeDialog(){dialogOpen=false;$('#dialog').classList.remove('open');}
 
 /* ---------- actions ---------- */
 function placeAt(n){
-  const telemetryBefore=ahTelemetryState();  if(!tutorialAllowsAction('place',{node:n}))return;
+  const telemetryBefore=ahTelemetryState();  if(S?.strongholdSelect)return false;
+  if(!tutorialAllowsAction('place',{node:n}))return;
   const p=cur();
   if(S.actions<=0)return toast('行動回数がありません');
   if(S.hand[p]<=0)return toast('手元にアリがいません');
@@ -8218,7 +8219,8 @@ function actPlace(){
              {label:EN()?'Cancel':'キャンセル',cls:'ghost',fn:closeDialog}]});
 }
 function actMove(from,to){
-  const telemetryBefore=ahTelemetryState();  if(!tutorialAllowsAction('move',{from,to}))return;
+  const telemetryBefore=ahTelemetryState();  if(S?.strongholdSelect)return false;
+  if(!tutorialAllowsAction('move',{from,to}))return;
   if(S.actions<=0)return toast('行動回数がありません');
   const p=cur();recordUndo(`アリを${NODE_LABEL[from]}から${NODE_LABEL[to]}へ移動`);S.free[from][p]--;S.free[to][p]++;S.actions--;S.sel=null;
   play('move');
@@ -8243,7 +8245,7 @@ function onNodeTap(node){
 }
 
 function resolveStronghold(p,id){
- if(!S||!S.strongholdSelect||S.strongholdSelect.player!==p||cur()!==p)return false;
+ if(!S||!S.started||S.over||!S.strongholdSelect||S.strongholdSelect.player!==p||cur()!==p||(mode==='online'&&p!==localPlayer))return false;
  const c=getC(id);if(!c||(c.att?.[opp(p)]||0)<4||(S.hand?.[p]||0)<=0)return false;
  const n=Math.min(4,S.hand[p]);recordUndo('強奪でアリを配置');S.hand[p]-=n;c.att[p]+=n;S.strongholdSelect=null;sheetId=id;
  log(`🦹 強奪！ ${c.type.name}に${n}匹を配置した。アリバトルは通常どおり操作できる。`,'card');play('attach');render();return true;
@@ -8337,7 +8339,7 @@ function actCarry(id,dir,noBattle){
 /* ---------- hand cards ---------- */
 
 function canUseCard(p,key){
- return !!S&&!!CARDS[key]&&!S.over&&S.started&&cur()===p&&!S.typhoonLocked?.[p]&&!S.cards[p][key]&&!S.cardUsed&&S.decks&&Array.isArray(S.decks[p])&&S.decks[p].includes(key)&&!S.rainSelect;
+ return !!S&&!!CARDS[key]&&!S.over&&S.started&&cur()===p&&!S.typhoonLocked?.[p]&&!S.cards[p][key]&&!S.cardUsed&&S.decks&&Array.isArray(S.decks[p])&&S.decks[p].includes(key)&&!S.rainSelect&&!S.strongholdSelect;
 }
 function onCandyAnts(){return S.candies.reduce((n,c)=>n+c.att.A+c.att.B,0);}
 function isCardOpponent(p){return mode==='online'?p!==localPlayer:mode==='cpu'&&p===CPU;}
@@ -9138,7 +9140,7 @@ function askSurrender(p){
       finish(opp(p),`${NAMES[p]}がサレンダー`,true);}},{label:'キャンセル',fn:closeDialog}]});
 }
 function endTurnNow(){
-  if(S.rainSelect)return;
+  if(S.rainSelect||S.strongholdSelect)return;
   clearUndoHistory();
   const p=cur();
   ahTelemetryDiagnostic('turnEnd',{player:p,actionsRemaining:S.actions,score:ahTelemetryClone(S.score),hand:ahTelemetryClone(S.hand)});
@@ -9548,7 +9550,7 @@ function renderTutorialControlVisibility(){
 function renderCards(){
   const p=cur(),H=mode==='local'?p:(mode==='online'?localPlayer:HUMAN),mt=!S.over&&isHuman(p)&&(mode!=='online'||(onlineConnected&&onlineStarted));
   $('#cardRow').innerHTML=(S.decks&&S.decks[H]||[]).map(k=>{
-    const used=S.cards[H][k],on=k==='jaw'&&S.jaw===H,dis=S.over||used||!mt||S.cardUsed||(tutorial&&tutorial.active&&tutorialCardForStep()!==k);
+    const used=S.cards[H][k],on=k==='jaw'&&S.jaw===H,dis=S.over||used||!mt||S.cardUsed||!!S.strongholdSelect||(tutorial&&tutorial.active&&tutorialCardForStep()!==k);
     return `<button class="cbtn${used?' used':''}${on?' on':''}" data-card="${k}" ${dis?'aria-disabled="true"':''}><span class="ce">${CARDS[k].emo}</span><span>${on?'発動中！':used?'使用済み':CARDS[k].name}</span></button>`;
   }).join('');
 }
@@ -9663,7 +9665,15 @@ function prior_render(){
   }else{
     $('#hint').textContent=tutorial&&tutorial.active?'🎓 操作の説明はすぐ上に表示されます。':!isHuman(p)?(mode==='online'?'🌐 相手の操作を待っています…':'🤖 CPUが考え中…（お菓子をタップすると状況を見られます）'):S.sel?'光っているマスをタップして移動（もう一度タップで選択解除）':'自分のアリがいるマスをタップして選択 ／ お菓子をタップで詳細・着脱・運搬';
   }
-  if(S.rainSelect){sheetId=null;$('#hint').textContent=mode==='online'&&S.rainSelect.player!==localPlayer?'相手が雨ごいの対象を選んでいます':'🌧 青く光るマスを選んでください';$('#btnPlace').disabled=true;$('#btnEnd').disabled=true;}
+  if(S.rainSelect||S.strongholdSelect){
+    sheetId=null;$('#btnPlace').disabled=true;$('#btnEnd').disabled=true;
+    if(S.rainSelect){$('#hint').textContent=mode==='online'&&S.rainSelect.player!==localPlayer?'相手が雨ごいの対象を選んでいます':'🌧 青く光るマスを選んでください';}
+    else{
+      const chooser=S.strongholdSelect.player;
+      const localChooser=mode==='online'?chooser===localPlayer:mode==='cpu'?chooser===HUMAN:true;
+      $('#hint').textContent=localChooser?(EN()?'🦹 Choose a candy with at least 4 opponent ants.':'🦹 相手のアリが4匹以上いるお菓子を選んでください'):(EN()?'Opponent is choosing a Stronghold target.':'相手が強奪の対象を選んでいます');
+    }
+  }
   renderSheet();
   renderTutorialPanel();
   broadcastOnlineState();
@@ -11316,6 +11326,7 @@ $('#board').addEventListener('click',e=>{
   if(performance.now()<suppressBoardClickUntil)return;
   if(!S||!S.started||dialogOpen)return;
   if(S.strongholdSelect){
+    if(mode==='online'&&S.strongholdSelect.player!==localPlayer)return;
     const candy=e.target.closest('[data-candy]');
     if(candy){const id=+candy.dataset.candy,pl=S.strongholdSelect.player;if(!resolveStronghold(pl,id))toast('相手のアリが4匹以上いるお菓子を選んでください');return;}
     if(e.target.closest('[data-node]')){toast('対象のお菓子を選んでください');return;}
