@@ -2668,7 +2668,10 @@ const AH_RULE_PLAYERS=['A','B'];
 const AH_RULE_NODES=[...CHAIN,'Aw','Bw'];
 function ahRuleClone(value){if(value==null)return value;try{return JSON.parse(JSON.stringify(value));}catch(_){return value;}}
 function ahRuleNormalizeState(source){
- const x=source||{},fx=x.effects||{},free={};
+ const x=source||{};
+ // Shadow rollouts already carry this canonical shape; avoid a deep copy/map at every node.
+ if(x.schema===AH_RULES_SCHEMA&&x.free&&Array.isArray(x.candies)&&x.hand&&x.decks&&x.cards)return x;
+ const fx=x.effects||{},free={};
  for(const node of AH_RULE_NODES){const row=x.free?.[node]||{};free[node]={A:Math.max(0,Number(row.A)||0),B:Math.max(0,Number(row.B)||0)};}
  const candies=(Array.isArray(x.candies)?x.candies:[]).map(c=>{
   const a=c?.attached||c?.att||{};
